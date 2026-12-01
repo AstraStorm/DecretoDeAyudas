@@ -6,6 +6,7 @@ import { CUOTA_TELE, ECONOMY, expensesFor, penaltyFor, PRIMA_BANDERA, SHOP, type
 import { grade, type Grade } from './audit';
 import { assess, bestVerdict, collectFacts, VERDICT_RANK, type Assessment } from './rules';
 import type { Appointment, CaseVariant, DayNum, Declaration, Gift, HistoryCondition, Verdict } from './types';
+import { mafiaStamped, planTasks, taskLines, type Task } from './tasks';
 
 const SAVE_KEY = 'decreto-de-manana.save.v2';
 export const AID = 200;
@@ -105,6 +106,32 @@ export interface GameState {
   clock?: number;
   /** Gente sin cita que ha llegado a la cola cada día (se regenera con la semilla). */
   extra?: Record<number, number>;
+  /** Recados y trabajitos de la Familia. */
+  tasks?: Task[];
+  /** Encargos rechazados a la Familia (a la segunda, se acabó). */
+  mafiaRefused?: number;
+}
+
+const applicantOf = (appt: string) => appointmentById(appt)?.applicant ?? '';
+
+/** Reparte los encargos del día (por la mañana, para que la nota de la Familia llegue antes de abrir). */
+export function planDay(s: GameState): void {
+  s.tasks = (s.tasks ?? []).filter((t) => t.day !== s.day);
+  s.tasks.push(...planTasks(s.seed, s.day, dayAppointments(s.day).map((a) => a.id)));
+}
+
+export const tasksToday = (s: GameState) => (s.tasks ?? []).filter((t) => t.day === s.day);
+/** Lo que tiene guardado en el cajón para entregar. */
+export const drawer = (s: GameState) => tasksToday(s).filter((t) => t.status === 'held');
+
+/** Entrega un objeto del cajón a quien está en la ventanilla. Devuelve si era para esa persona. */
+export function giveItem(s: GameState, taskId: string): boolean {
+  const t = tasksToday(s).find((x) => x.id === taskId);
+  if (!t || t.status !== 'held' || s.current?.appointment !== t.to) return false;
+  t.status = 'done';
+  s.current.log.push({ who: 'p', text: t.kind === 'mafia-deliver' ? 'Bien. Muy bien. La Familia se acordará de usted.' : '¡Ay, gracias! No sabe el favor que me hace.' });
+  save(s);
+  return true;
 }
 
 /** Jornada: de 9:00 a 14:00 (unos tres minutos reales). */
@@ -253,6 +280,7 @@ export function startDay(s: GameState): void {
   s.queue = 0;
   s.clock = 0;
   s.current = undefined;
+  if (!tasksToday(s).length) planDay(s);
   save(s);
 }
 
@@ -270,6 +298,14 @@ export function callNext(s: GameState): boolean {
   if (s.queue >= list.length || timeUp(s)) {
     s.current = undefined;
     s.phase = 'audit';
+    // lo que no se hizo, se queda sin hacer
+    for (const t of tasksToday(s)) {
+      if (t.status === 'held') {
+        t.status = 'failed';
+        t.why = t.kind === 'mafia-deliver' ? 'Se quedó con el paquete de la Familia.' : `No entregó ${t.item}.`;
+        if (t.kind === 'mafia-deliver') s.mafiaRefused = (s.mafiaRefused ?? 0) + 1;
+      } else if (t.status === 'pending') { t.status = 'failed'; t.why = 'No llegó a la ventanilla.'; }
+    }
     save(s);
     return false;
   }
@@ -282,10 +318,12 @@ export function callNext(s: GameState): boolean {
     docs: [...v.docs],
     declared: { ...(v.declares ?? {}) },
     attached: [],
-    log: v.intro.map((text) => ({ who: 'p' as const, text })),
+    log: [...v.intro.map((text) => ({ who: 'p' as const, text })), ...taskLines(tasksToday(s), a.id, applicantOf)],
     open: {},
     delivered: [],
   };
+  // si viene a dejar algo, va al cajón
+  for (const t of tasksToday(s)) if (t.from === a.id && t.status === 'pending') t.status = 'held';
   save(s);
   return true;
 }
@@ -393,6 +431,12 @@ export function stamp(s: GameState): Grade | null {
   const reply = v.onStamp?.[verdict];
   if (reply) cur.log.push({ who: 'p', text: reply });
   if (verdict === 'SI' && v.gift && !s.wall.some((w) => w.label === v.gift!.label)) s.wall.push({ ...v.gift, day: s.day });
+  // los trabajitos de la Familia
+  for (const t of tasksToday(s)) {
+    if (t.to !== a.id || t.status !== 'pending' || (t.kind !== 'mafia-yes' && t.kind !== 'mafia-no')) continue;
+    if (mafiaStamped(t, verdict)) t.status = 'done';
+    else { t.status = 'failed'; t.why = 'No hizo lo que pedía la Familia.'; s.mafiaRefused = (s.mafiaRefused ?? 0) + 1; }
+  }
   save(s);
   return g;
 }
@@ -450,6 +494,10 @@ export function dayIncome(s: GameState, day: DayNum): { lines: IncomeLine[]; tot
       lines.push(r.bribe.fake ? { label: `Sobre de ${name} · billetes FALSOS (le han timado)`, amount: 0 } : { label: `Sobre de ${name} (no consta en ningún sitio)`, amount: r.bribe.amount });
       if (r.grade.result === 'error') lines.push({ label: `Inspección · expediente por cohecho (${name})`, amount: -ECONOMY.bribeFine });
     }
+  }
+  // recados y sobres de la Familia
+  for (const t of (s.tasks ?? []).filter((x) => x.day === day && x.status === 'done')) {
+    lines.push(t.kind === 'deliver' ? { label: `Propina por el recado (${t.item})`, amount: t.pay } : { label: 'Sobre sin remite de «la Familia»', amount: t.pay });
   }
   // lo que compraste en el escaparate también cuenta
   const owned = ownedBefore(s, day);
@@ -535,6 +583,7 @@ export function household(s: GameState, tonight?: string[]): Household {
 }
 
 export function gameOverReason(s: GameState): string | null {
+  if ((s.mafiaRefused ?? 0) >= 2) return 'La Familia te hace una visita. No dicen nada: rompen la ventanilla de casa, dejan un clavel rojo en la almohada de tu madre y se van. El lunes no vas a trabajar. Ni el martes. Ni nunca en Valdemora.';
   const h = household(s);
   const last = s.home.find((x) => x.day === s.day);
   if (last && savingsAtNight(s, s.day) - spent(s, s.day, last.bought) < 0) return 'Las multas y las cuotas te han dejado en números rojos. El banco te embarga la nómina. Para cobrar, tendrías que pedir una ayuda. Sabes perfectamente cómo funciona.';
@@ -549,6 +598,7 @@ export function nextDay(s: GameState): void {
   s.day += 1;
   s.clock = 0;
   ensureWorld(s.seed, s.day, s.extra ?? {});
+  planDay(s);
   s.phase = 'morning';
   s.queue = 0;
   s.current = undefined;

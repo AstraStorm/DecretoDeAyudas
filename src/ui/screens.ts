@@ -2,6 +2,8 @@
 // decreto del día), auditoría diaria, casa e informe final.
 import { APPLICANTS, CAMPAIGN_DAYS, DAYS } from '../data/cases';
 import { ARTICLES, DECREES } from '../data/decrees';
+import { mafiaNote } from '../engine/tasks';
+import { tasksToday } from '../engine/state';
 import { appointmentById, consequences, dayIncome, FIRE_DAY, FIRE_TOTAL, finalSavings, finesOfDay, firedReason, household, isEndless, offersFor, ownedBefore, savingsAtNight, summary, type GameState } from '../engine/state';
 import { EPILOGUE, expensesFor } from '../data/story';
 import { artLabel } from '../engine/rules';
@@ -39,6 +41,11 @@ export function morningScreen(s: GameState): string {
         <p class="news__sub">${esc(ev.sub)}</p>
         <div class="news__small">${ev.small.map((t) => `<p>${esc(t)}</p>`).join('')}</div>
       </div>
+      ${(() => {
+        const t = tasksToday(s).find((x) => x.kind !== 'deliver');
+        if (!t) return '';
+        return `<div class="mafia-note"><div class="mafia-note__flower">🌹</div><div class="mafia-note__head">Nota sin remite, metida bajo tu puerta</div>${mafiaNote(t, (a) => appointmentById(a).applicant, s.mafiaRefused ?? 0).map((l) => `<p>${esc(l)}</p>`).join('')}</div>`;
+      })()}
       <div class="memo">
         <div class="memo__head">DÍA ${s.day} · ${esc(day.dateLabel.toUpperCase())}</div>
         ${day.morning.map((t) => `<p>${esc(t)}</p>`).join('')}
@@ -87,6 +94,7 @@ export function auditScreen(s: GameState): string {
             }).join('')}
           </tbody>
         </table>
+        ${tasksToday(s).length ? `<div class="tasks-report"><b>Encargos del día</b>${tasksToday(s).map((t) => `<div class="task task--${t.status}">${t.status === 'done' ? '✔' : '✘'} ${t.kind === 'deliver' ? `Recado: ${esc(t.item ?? '')} para ${esc(APPLICANTS[appointmentById(t.to).applicant].name)}` : t.kind === 'mafia-deliver' ? 'La Familia: paquete para el del clavel' : t.kind === 'mafia-yes' ? 'La Familia: SÍ al del clavel' : `La Familia: denegar a ${esc(APPLICANTS[appointmentById(t.to).applicant].name)}`}${t.status === 'done' ? ` · +${t.pay} €` : t.why ? ` · ${esc(t.why)}` : ''}</div>`).join('')}${(s.mafiaRefused ?? 0) ? `<div class="task task--failed">La Familia lleva ${s.mafiaRefused} desplante${(s.mafiaRefused ?? 0) > 1 ? 's' : ''}. A la segunda, no hay tercera.</div>` : ''}</div>` : ''}
         <div class="report__totals">
           <span>Errores: <b>${errors}</b></span><span>Oportunidades perdidas: <b>${missed}</b></span><span>Multas: <b>${fineTotal} €</b></span><span>Pagado hoy: <b data-count="${paidToday}" data-suffix=" €">${paidToday} €</b></span>
           <span>Firma: <b>${s.signatures[s.day] ? 'gastada' : 'sin usar'}</b></span>

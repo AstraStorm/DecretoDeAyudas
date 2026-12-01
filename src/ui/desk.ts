@@ -3,7 +3,7 @@
 import { APPLICANTS, DAYS, DOCS } from '../data/cases';
 import { ARTICLES, DECREES, DECREE_ORDER } from '../data/decrees';
 import {
-  appointmentById, ask, bribeOf, callNext, canCallNext, clockLabel, giveBack, ownedBefore, resolutionId, returnables, dayAppointments, evaluationContext, finesOfDay, isEndless, setBribe, setMissingDoc, setVerdict, tick, timeUp,
+  appointmentById, ask, bribeOf, callNext, canCallNext, clockLabel, currentAssessment, drawer, giveBack, giveItem, ownedBefore, resolutionId, returnables, tasksToday, dayAppointments, evaluationContext, finesOfDay, isEndless, setBribe, setMissingDoc, setVerdict, tick, timeUp,
   signatureFree, stamp, stampProblems, toggleArticle, variantOf, save, type GameState,
 } from '../engine/state';
 import { artLabel } from '../engine/rules';
@@ -42,6 +42,9 @@ function specks(seed: string): string {
 }
 
 const pick = <T>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)];
+
+/** Clavel rojo en la solapa: la contraseña de la Familia. */
+const CLAVEL = `<svg class="clavel" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 22 L20 38" stroke="#2f6b3a" stroke-width="3"/><path d="M20 30 Q12 26 10 30 Q14 34 20 32" fill="#3c7a3c"/>${[0, 60, 120, 180, 240, 300].map((r) => `<ellipse cx="20" cy="12" rx="5" ry="8" fill="#c8102e" transform="rotate(${r} 20 16)"/>`).join('')}<circle cx="20" cy="16" r="5" fill="#8b0a1e"/></svg>`;
 
 /** Preguntas de interrogatorio: piden explicaciones por un papel raro. */
 const INTERROGATE = new Set(['papel', 'tipex']);
@@ -210,7 +213,7 @@ export class DeskView {
             </div>
             <div class="window__glass">
               ${this.backWallHTML()}
-              ${applicant ? `<div class="person ${entering ? 'enter' : ''} ${cur?.stamped ? `mood-${cur.stamped}` : ''}" data-person data-k="photo" data-v="${esc(lookKey(applicant.look))}">${portraitSVG(applicant)}</div>` : '<div class="window__empty">— Cerrado al público —<br><small>Pulse «Siguiente»</small></div>'}
+              ${applicant ? `<div class="person ${entering ? 'enter' : ''} ${cur?.stamped ? `mood-${cur.stamped}` : ''}" data-person data-k="photo" data-v="${esc(lookKey(applicant.look))}">${portraitSVG(applicant)}${this.isMafiaContact() ? CLAVEL : ''}</div>` : '<div class="window__empty">— Cerrado al público —<br><small>Pulse «Siguiente»</small></div>'}
               <div class="window__grille" aria-hidden="true"></div>
             </div>
             <div class="window__sill"><span class="window__slot" aria-hidden="true"><i>DOCUMENTOS ↓</i></span>${applicant ? `<span class="window__name">${esc(applicant.name)}</span>` : ''}</div>
@@ -236,6 +239,13 @@ export class DeskView {
             <span class="calendar" data-k="date" data-v="${day.date}" title="Fecha de hoy">📅 ${day.date.split('-').reverse().join('/')}</span>
             ${cur ? this.delivered().map((id) => this.trayItem(id)).join('') : ''}
             ${cur && this.delivered().length < cur.docs.length ? '<span class="tray__wait">entregando papeles…</span>' : ''}
+            ${(() => {
+              const m = tasksToday(s).find((t) => t.kind !== 'deliver' && t.status !== 'done' && t.status !== 'failed');
+              if (!m) return '';
+              const who = APPLICANTS[appointmentById(m.to).applicant].name;
+              return `<span class="mafia-chip" title="Nota de la Familia">🌹 ${m.kind === 'mafia-yes' ? 'SÍ al del clavel' : m.kind === 'mafia-no' ? `Denegar a ${esc(who)}` : 'Paquete → el del clavel'}</span>`;
+            })()}
+            ${drawer(s).length ? `<span class="tray__sep">cajón:</span>${drawer(s).map((t) => `<button type="button" class="tray__doc drawer-item ${t.kind === 'deliver' ? '' : 'drawer-item--mafia'}" data-act="give-item" data-id="${t.id}" title="Pulse para entregárselo a quien está en la ventanilla">${t.kind === 'deliver' ? '🎁' : '📦'} <span>${esc(t.item ?? '')} → ${t.kind === 'deliver' ? esc(APPLICANTS[appointmentById(t.to).applicant].name.split(' ')[0]) : 'el del clavel'}</span></button>`).join('')}` : ''}
             ${day.deskDocs.length ? `<span class="tray__sep">mesa:</span>${day.deskDocs.map((id) => this.trayItem(id)).join('')}` : ''}
           </div>
           ${this.printerHTML()}
@@ -295,6 +305,7 @@ export class DeskView {
       if (p) setTimeout(() => p.classList.add('react'), 220);
       if (cur!.stamped === 'SI') setTimeout(() => sfx.good(), 260);
       if (this.printing.size) this.printOut();
+      if (cur!.stamped !== 'NO') setTimeout(() => returnables(this.s).forEach((d, i) => setTimeout(() => this.handBack(d), i * 200)), 1700);
       if (this.newGift) this.giftToWall();
     }
     // la boca se mueve mientras salen sus frases
@@ -717,6 +728,7 @@ export class DeskView {
         ['Expediente', cur.appointment.toUpperCase()],
         ['Solicitante', APPLICANTS[a.applicant].name],
         ['Fecha', DAYS[s.day].date.split('-').reverse().join('/')],
+        ...(cur.stamped === 'NO' ? [['Motivo', this.denialReason().replace(/^Queda denegada /, '').replace(/^por el /, '')] as [string, string]] : []),
         ['Resolución', STAMP_TEXT[mode][cur.stamped]],
       ],
       footer: 'Entregue este papel a la persona interesada junto con su documentación.',
@@ -839,6 +851,13 @@ export class DeskView {
     this.holding = false;
     const wallBefore = this.s.wall.length;
     const g = stamp(this.s);
+    if (g && cur.stamped === 'NO') {
+      // usted le explica el motivo antes de que conteste
+      const why = this.denialReason();
+      const at = cur.log.length && cur.log[cur.log.length - 1].who === 'p' ? cur.log.length - 1 : cur.log.length;
+      cur.log.splice(at, 0, { who: 'f', text: why });
+      voices.say(why, { id: 'funcionario-4', name: '', household: '', address: '', look: {} as never, voice: 'm' }, 0.6);
+    }
     if (g) {
       this.stampFlash = true;
       this.tutorial?.signal('stamped');
@@ -909,6 +928,14 @@ export class DeskView {
         break;
       }
       case 'next': return this.nextPerson();
+      case 'give-item': {
+        if (giveItem(s, id)) { sfx.slide(); setTimeout(() => sfx.good(), 300); }
+        else {
+          sfx.buzz();
+          s.current?.log.push({ who: 'sys', text: s.current ? 'Eso no es para esta persona. Guárdelo para quien corresponda.' : 'No hay nadie en la ventanilla.' });
+        }
+        break;
+      }
       case 'return-all': {
         const ids = returnables(s);
         ids.forEach((d, i) => setTimeout(() => this.handBack(d), i * 160));
@@ -1013,6 +1040,22 @@ export class DeskView {
       if (qs) qs.innerHTML = this.questionsHTML();
       this.root.querySelector('.q-btn--interrogate:not(:disabled)')?.classList.add('q-hint');
     } else sfx.tick();
+  }
+
+  /** ¿Es el recomendado de la Familia (el del clavel)? */
+  private isMafiaContact(): boolean {
+    const cur = this.s.current;
+    return !!cur && tasksToday(this.s).some((t) => t.to === cur.appointment && (t.kind === 'mafia-yes' || t.kind === 'mafia-deliver') && t.status !== 'failed');
+  }
+
+  /** Motivo de la denegación: el artículo que no cumple, qué falla y la discrepancia, si la encontró. */
+  private denialReason(): string {
+    const a = currentAssessment(this.s);
+    const cur = this.s.current!;
+    const req = a?.requirements.find((r) => r.status !== 'met');
+    const found = cur.log.find((l) => l.text.startsWith('🔍 Discrepancia'))?.text.replace('🔍 Discrepancia: ', '');
+    const art = req ? `artículo ${ARTICLES[req.articleId].num} (${ARTICLES[req.articleId].title.toLowerCase()})` : a?.suspended ? 'artículo de domicilios saturados' : '';
+    return `Queda denegada${art ? ` por el ${art}` : ''}${req ? `: ${req.detail.replace(/\.$/, '')}` : ''}.${found ? ` Además: ${found}` : ''}`;
   }
 
   /** Usted llama al siguiente por el altavoz; el primero de la cola contesta. */
