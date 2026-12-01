@@ -71,7 +71,8 @@ export function typewrite(el: HTMLElement, delayMs: number, durMs: number, onCha
   setTimeout(() => {
     let i = 0;
     const id = setInterval(() => {
-      if (!el.isConnected) return clearInterval(id);
+      // si se ha cortado (texto completo puesto a mano), se deja de escribir y de sonar
+      if (!el.isConnected || !ghost.isConnected) return clearInterval(id);
       i++;
       shown.data = text.slice(0, i);
       ghost.textContent = text.slice(i);

@@ -46,6 +46,9 @@ const pick = <T>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)];
 /** Clavel rojo en la solapa: la contraseña de la Familia. */
 const CLAVEL = `<svg class="clavel" viewBox="0 0 40 40" aria-hidden="true"><path d="M20 22 L20 38" stroke="#2f6b3a" stroke-width="3"/><path d="M20 30 Q12 26 10 30 Q14 34 20 32" fill="#3c7a3c"/>${[0, 60, 120, 180, 240, 300].map((r) => `<ellipse cx="20" cy="12" rx="5" ry="8" fill="#c8102e" transform="rotate(${r} 20 16)"/>`).join('')}<circle cx="20" cy="16" r="5" fill="#8b0a1e"/></svg>`;
 
+/** ¿Hay frases nuevas de la persona desde la última vez? (entonces vuelve a hablar) */
+const newSpokenLines = (cur: { log: { who: string }[] } | undefined, shown: number) => !!cur && cur.log.slice(shown).some((l) => l.who === 'p');
+
 /** Preguntas de interrogatorio: piden explicaciones por un papel raro. */
 const INTERROGATE = new Set(['papel', 'tipex']);
 
@@ -97,6 +100,8 @@ export class DeskView {
   private printing = new Set<string>();
   /** La hoja del expediente nuevo sale de la impresora. */
   private printFile = false;
+  /** Se ha cortado a la persona: lo que tenía pendiente de decir ya no suena. */
+  private hushed = false;
   /** Regalo nuevo para la pared (vuela desde la persona). */
   private newGift = false;
   /** Modo inspección: se eligen dos datos para compararlos. */
@@ -182,6 +187,7 @@ export class DeskView {
     // ¿qué es nuevo desde el último dibujado?
     const entering = !!cur && cur.appointment !== this.shownAppt;
     if (entering) { this.shownAppt = cur!.appointment; this.shownLines = 0; this.printFile = !reducedMotion(); }
+    if (newSpokenLines(cur, this.shownLines)) this.hushed = false;
     const firstNew = this.shownLines;
     const newSpoken = cur ? cur.log.slice(firstNew).filter((l) => l.who === 'p').length : 0;
     this.shownLines = cur?.log.length ?? 0;
@@ -287,9 +293,9 @@ export class DeskView {
       log.querySelectorAll<HTMLElement>('.say.new').forEach((el) => {
         const delay = parseFloat(el.style.animationDelay || '0') * 1000;
         const who = el.classList.contains('say--p') ? 'p' : el.classList.contains('say--f') ? 'f' : 'sys';
-        if (who === 'p' && applicant) setTimeout(() => el.isConnected && voices.say(el.dataset.text ?? '', applicant), delay);
+        if (who === 'p' && applicant) setTimeout(() => el.isConnected && !this.hushed && voices.say(el.dataset.text ?? '', applicant), delay);
         typewrite(el, delay, LINE_STAGGER * 1000 - 120, (i, ch) => {
-          if (who === 'p' && i % 3 === 1 && /\p{L}/u.test(ch)) sfx.blip(pitch);
+          if (who === 'p' && i % 3 === 1 && /\p{L}/u.test(ch) && !voices.isOn()) sfx.blip(pitch);
           else if (who === 'f' && i % 2 === 0 && ch !== ' ') sfx.type();
         });
       });
@@ -441,7 +447,7 @@ export class DeskView {
       b.textContent = part;
       b.style.opacity = String(Math.max(0.78, 1 - x * 0.025));
       el.append(b);
-      sfx.blip(150 + Math.random() * 120, vol * 0.2);
+      if (!voices.isOn()) sfx.blip(150 + Math.random() * 120, vol * 0.2);
       setTimeout(() => b.remove(), per + 300);
     }, k * per));
     voices.dialog(parts.map((t, k) => ({ text: t, a: who(k % 2 ? other : f) })), vol);
@@ -892,6 +898,7 @@ export class DeskView {
         return;
       }
     }
+    if ((e.target as HTMLElement).closest('.dialog')) { this.hushPerson(); return; }
     if (this.inspecting) {
       const f = (e.target as HTMLElement).closest<HTMLElement>('[data-k]');
       if (f && !(e.target as HTMLElement).closest('[data-act]')) { this.inspectPick(f); return; }
@@ -1042,6 +1049,19 @@ export class DeskView {
     } else sfx.tick();
   }
 
+  /** Corta lo que esté diciendo la persona: voz, máquina de escribir y boca. */
+  private hushPerson(): void {
+    voices.stop();
+    clearTimeout(this.talkTimer);
+    this.root.querySelector('[data-person]')?.classList.remove('talking');
+    this.root.querySelectorAll<HTMLElement>('.say[data-text]').forEach((el) => {
+      if (el.querySelector('.tw-ghost') || !el.textContent) el.textContent = el.dataset.text ?? '';
+      el.classList.remove('new');
+      el.style.animationDelay = '';
+    });
+    this.hushed = true;
+  }
+
   /** ¿Es el recomendado de la Familia (el del clavel)? */
   private isMafiaContact(): boolean {
     const cur = this.s.current;
@@ -1117,6 +1137,8 @@ export class DeskView {
   private nextPerson(): void {
     if (this.leaving || !canCallNext(this.s)) return;
     this.holding = false;
+    // el que se va se calla ya: nada de seguir hablando mientras entra el otro
+    this.hushPerson();
     // quien se va: su cara y cómo le ha ido (para verle marcharse por el pasillo)
     const prev = this.s.current?.stamped ? { look: APPLICANTS[appointmentById(this.s.current.appointment).applicant].look, verdict: this.s.current.stamped } : null;
     const go = () => {

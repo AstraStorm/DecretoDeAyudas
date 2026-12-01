@@ -694,18 +694,17 @@ function ensureDays(seed: number, upTo: number): void {
       const r = mulberry(seed * 31 + n * 977);
       const day = DAYS[n];
       // cada partida, la gente fija llega en otro orden
-      // los colegas caen cada partida en un día distinto (se decide al montar el día 1)
-      if (n === 1) {
-        const rc = mulberry(seed * 13 + 7);
-        for (const c of APPOINTMENTS.filter((a) => a.id.startsWith('c-'))) c.day = 1 + Math.floor(rc() * CAMPAIGN_DAYS);
-      }
+      // reparto de la partida (se decide al montar el día 1): qué historias y qué personajes salen, y cuándo
+      if (n === 1) castForSeed(seed);
       const ordered = APPOINTMENTS.filter((a) => a.day === n);
       // (se parte de un orden fijo, por id, para que la misma semilla dé siempre el mismo orden)
       const story = [...ordered].sort((x, y) => (x.id < y.id ? -1 : 1)).map((a) => ({ a, k: r() })).sort((x, y) => x.k - y.k).map((x) => x.a);
       const first = APPOINTMENTS.indexOf(ordered[0]);
       for (const a of ordered) APPOINTMENTS.splice(APPOINTMENTS.indexOf(a), 1);
       APPOINTMENTS.splice(first, 0, ...story);
-      for (let i = 0; i < (EXTRA_PEOPLE[n] ?? 0); i++) {
+      // si este día hay poca gente con historia, se rellena con más gente de la calle
+      const extras = Math.max(EXTRA_PEOPLE[n] ?? 0, 5 - story.length);
+      for (let i = 0; i < extras; i++) {
         const a = generatePerson(r, `g${n}p${i}`, { day: n, date: day.date, decreeId: day.decree });
         // después de los personajes fijos, que con la jornada por reloj no hay que perderse
         const at = APPOINTMENTS.indexOf(story[story.length - 1]) + 1 + i;
@@ -716,11 +715,39 @@ function ensureDays(seed: number, upTo: number): void {
 }
 
 const STORY_APPTS = new Set(APPOINTMENTS.map((a) => a.id));
+/** Día original de cada cita fija (los personajes sueltos empiezan en 0: sin día). */
+const ORIGINAL_DAY = new Map(APPOINTMENTS.map((a) => [a.id, a.day]));
+
+/**
+ * Cada partida es distinta: se eligen al azar qué historias de la campaña salen
+ * (enteras, con sus visitas de varios días) y qué personajes sueltos aparecen y
+ * en qué día. Lo que queda fuera se pone en el día 0 (no sale).
+ */
+function castForSeed(seed: number): void {
+  const r = mulberry(seed * 13 + 7);
+  for (const a of APPOINTMENTS) if (ORIGINAL_DAY.has(a.id)) a.day = ORIGINAL_DAY.get(a.id)!;
+  const story = APPOINTMENTS.filter((a) => ORIGINAL_DAY.has(a.id) && a.id.startsWith('d'));
+  // historias por persona (Nora del día 1 y del día 3 van juntas)
+  const arcs = new Map<string, typeof story>();
+  for (const a of story) arcs.set(a.applicant, [...(arcs.get(a.applicant) ?? []), a]);
+  const kept = new Set<string>();
+  for (const who of arcs.keys()) if (r() < 0.55) kept.add(who);
+  // que ningún día se quede sin al menos dos personas con historia
+  for (let d = 1; d <= CAMPAIGN_DAYS; d++) {
+    const options = [...arcs.entries()].filter(([who, as]) => !kept.has(who) && as.some((a) => a.day === d)).map(([who]) => who);
+    while ([...kept].filter((who) => arcs.get(who)!.some((a) => a.day === d)).length < 2 && options.length) kept.add(options.splice(Math.floor(r() * options.length), 1)[0]);
+  }
+  for (const [who, as] of arcs) if (!kept.has(who)) for (const a of as) a.day = 0;
+  // personajes sueltos (los colegas y los demás): unos seis por partida, cada uno en un día al azar
+  const loose = APPOINTMENTS.filter((a) => a.id.startsWith('c-')).map((a) => ({ a, k: r() })).sort((x, y) => x.k - y.k).map((x) => x.a);
+  loose.forEach((a, i) => { a.day = i < 6 ? 1 + Math.floor(r() * CAMPAIGN_DAYS) : 0; });
+}
 const STORY_DAYS = new Set(Object.keys(DAYS).map(Number));
 
 /** Quita todo lo generado (al empezar partida nueva con otra semilla). */
 export function resetGenerated(): void {
   for (let i = APPOINTMENTS.length - 1; i >= 0; i--) if (!STORY_APPTS.has(APPOINTMENTS[i].id)) APPOINTMENTS.splice(i, 1);
+  for (const a of APPOINTMENTS) if (ORIGINAL_DAY.has(a.id)) a.day = ORIGINAL_DAY.get(a.id)!;
   for (const k of Object.keys(DAYS).map(Number)) if (!STORY_DAYS.has(k)) delete DAYS[k];
   for (const k of Object.keys(APPLICANTS)) if (APPLICANTS[k].generated) delete APPLICANTS[k];
   built = new Set();
