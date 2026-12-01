@@ -218,6 +218,7 @@ export function homeScreen(s: GameState): string {
       <div class="report report--home">
         <div class="report__head">CASA · NOCHE DEL DÍA ${dayNumber(s)} <span>Piso de 38 m² · 3º sin ascensor</span></div>
         <p class="home__line">${esc(DAYS[s.day].homeLine)}</p>
+        ${(s.heard ?? []).filter((h) => h.day === s.day).map((h) => `<p class="home__line home__heard">Antes de dormir te acuerdas de ${esc(h.name.split(' ')[0])}: «${esc(h.line)}»</p>`).join('')}
         ${familyHTML(s)}
         <table class="ledger">
           <tr style="--i:0;--gap:0.3s"><td>Ahorros</td><td>${prev} €</td></tr>

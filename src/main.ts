@@ -271,6 +271,9 @@ showTitle();
 Object.assign(window, {
   decreto: {
     get state() { return state; },
+    /** Pruebas: lanzar un suceso o una cosa de la persona en la ventanilla. */
+    event: (kind: string) => (view as DeskView | null)?.debugEvent(kind),
+    micro: () => (view as DeskView | null)?.debugMicro(),
     load,
     /** Cómo resolver el expediente actual y en qué página del libro está cada artículo. */
     plan() {

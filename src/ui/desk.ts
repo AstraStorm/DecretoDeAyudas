@@ -162,6 +162,8 @@ export class DeskView {
   private liftJail = false;
   /** Cosas que hace la persona en la ventanilla (móvil, lloros…). */
   private microTimer = 0;
+  /** Beso en el cristal (se queda hasta que entra la siguiente persona). */
+  private kissAt: { x: number; y: number } | null = null;
 
   constructor(private readonly root: HTMLElement, private readonly s: GameState, private readonly onDayEnd: () => void, private readonly onMenu: () => void) {
     this.bookTab = DAYS[s.day].decree;
@@ -201,6 +203,10 @@ export class DeskView {
       if (e.code === 'Space' && !(e.target as HTMLElement).matches('input, select, textarea, button') && this.s.current) { e.preventDefault(); this.toggleInspect(); }
     });
   }
+
+  /** Gancho de pruebas. */
+  debugEvent(kind: string): void { this.runEvent(kind); }
+  debugMicro(): void { const c = this.s.current; if (c) this.playMicro(pickMicro(APPLICANTS[appointmentById(c.appointment).applicant], Math.random)); }
 
   /** Arranca el tutorial (la primera vez, o desde el menú). */
   startTutorial(force = false): void {
@@ -259,6 +265,7 @@ export class DeskView {
               ${this.backWallHTML()}
               ${applicant && !(cur?.detained && this.jailPhase !== 'drop') ? `<div class="person ${entering ? 'enter' : ''} ${cur?.stamped ? `mood-${cur.stamped}` : ''} ${cur?.detained ? 'caged' : ''}" data-person data-k="photo" data-v="${esc(lookKey(applicant.look))}">${portraitSVG(applicant)}${this.isMafiaContact() ? CLAVEL : ''}</div>` : cur?.detained ? '' : '<div class="window__empty">— Cerrado al público —<br><small>Pulse «Siguiente»</small></div>'}
               ${cur?.detained ? this.jailHTML() : ''}
+              ${this.kissAt ? `<i class="kiss kiss--stay" style="left:${this.kissAt.x}%;top:${this.kissAt.y}%">💋</i>` : ''}
               ${this.liftJail ? `<div class="jail jail--lift"><div class="jail__bars">${'<i></i>'.repeat(11)}</div></div>` : ''}
               <div class="window__grille" aria-hidden="true"></div>
             </div>
@@ -292,7 +299,7 @@ export class DeskView {
               return `<span class="mafia-chip" title="Nota de la Familia">🌹 ${m.kind === 'mafia-yes' ? 'SÍ al del clavel' : m.kind === 'mafia-no' ? `Denegar a ${esc(who)}` : 'Paquete → el del clavel'}</span>`;
             })()}
             ${(() => {
-              const desk = [...day.deskDocs, ...(bulletinToday(s) ? [bulletinId(s.day)] : [])];
+              const desk = [...day.deskDocs, ...(bulletinToday(s) ? [bulletinId(s.day)] : [])].filter((id) => DOCS[id]);
               return desk.length ? `<span class="tray__sep">mesa:</span>${desk.map((id) => this.trayItem(id)).join('')}` : '';
             })()}
           </div>
@@ -356,6 +363,8 @@ export class DeskView {
       const p = this.root.querySelector('[data-person]');
       if (p) setTimeout(() => p.classList.add('react'), 220);
       if (cur!.stamped === 'SI') setTimeout(() => sfx.good(), 260);
+      const v = cur!.stamped!;
+      setTimeout(() => this.stampReaction(v), 1500);
       if (this.printing.size) this.printOut();
       if (cur!.stamped !== 'NO') setTimeout(() => returnables(this.s).forEach((d, i) => setTimeout(() => this.handBack(d), i * 200)), 1700);
       if (this.newGift) this.giftToWall();
@@ -423,6 +432,7 @@ export class DeskView {
     Object.assign(ghost.style, { left: `${t.left}px`, top: `${t.top}px`, zIndex: '7600' });
     document.body.append(ghost);
     slot.classList.remove('busy'); void slot.offsetWidth; slot.classList.add('busy');
+    this.handPush();
     const dx = s.left + s.width / 2 - (t.left + t.width / 2), dy = s.top + s.height / 2 - (t.top + t.height / 2);
     // primero asoma por la ranura (de canto), luego sale empujado y cae en la mesa
     const anim = ghost.animate([
@@ -438,6 +448,48 @@ export class DeskView {
       el.classList.add('landed');
       sfx.tap();
     };
+  }
+
+  /** La mano de la persona asoma por debajo del cristal y empuja el papel. */
+  private handPush(): void {
+    const cur = this.s.current;
+    const glass = this.root.querySelector<HTMLElement>('.window__glass');
+    if (!cur || !glass) return;
+    const L = APPLICANTS[appointmentById(cur.appointment).applicant].look;
+    glass.querySelector('.hand')?.remove();
+    const h = document.createElement('div');
+    h.className = 'hand';
+    h.innerHTML = `<svg viewBox="0 0 120 70" aria-hidden="true"><path d="M0 40 Q20 30 40 34 L44 70 L0 70Z" fill="${L.shirt}"/><path d="M36 36 Q52 24 72 28 L100 30 Q108 31 107 36 Q106 41 98 40 L80 40 Q92 44 90 50 Q88 54 80 52 L70 50 Q74 56 66 58 Q50 62 40 56Z" fill="${L.skin}" stroke="rgba(0,0,0,0.25)" stroke-width="1.2"/><rect x="58" y="12" width="48" height="22" rx="1" fill="#f4efdf" stroke="#bba67a" transform="rotate(-6 80 24)"/></svg>`;
+    glass.append(h);
+    setTimeout(() => h.remove(), 1300);
+  }
+
+  /** Cómo se lo toma al sellar: besos al cristal, saltos, golpes, lloros. */
+  private stampReaction(v: Verdict): void {
+    const person = this.root.querySelector<HTMLElement>('[data-person]');
+    const glass = this.root.querySelector<HTMLElement>('.window__glass');
+    if (!person || !glass || reducedMotion() || this.s.current?.detained) return;
+    const r = Math.random();
+    const fx = (emoji: string, cls: string, ms = 2200) => { const e = document.createElement('div'); e.className = `micro-fx micro-fx--${cls}`; e.textContent = emoji; person.append(e); setTimeout(() => e.remove(), ms); };
+    if (v === 'SI') {
+      if (r < 0.3) {
+        // beso en el cristal: la marca se queda hasta que entre el siguiente
+        const at = { x: Math.round(38 + Math.random() * 20), y: Math.round(30 + Math.random() * 20) };
+        person.classList.add('micro-kiss');
+        setTimeout(() => {
+          this.kissAt = at;
+          glass.insertAdjacentHTML('beforeend', `<i class="kiss" style="left:${at.x}%;top:${at.y}%">💋</i>`);
+          person.classList.remove('micro-kiss');
+        }, 600);
+      } else if (r < 0.6) { fx('💖', 'hearts', 2600); for (let i = 1; i < 4; i++) setTimeout(() => fx(['💕', '✨', '🙌'][i - 1], 'hearts', 2000), i * 300); }
+      else if (r < 0.8) { person.classList.add('micro-dance'); setTimeout(() => person.classList.remove('micro-dance'), 2400); fx('🎉', 'hearts'); }
+      else fx('🙏', 'hearts');
+    } else if (v === 'NO') {
+      if (r < 0.35) { person.classList.add('micro-angry'); sfx.bang(); setTimeout(() => sfx.bang(), 260); shake(this.root); fx('💢', 'angry', 1800); setTimeout(() => person.classList.remove('micro-angry'), 1800); }
+      else if (r < 0.65) { person.classList.add('crying'); sfx.sob(); setTimeout(() => person.classList.remove('crying'), 5000); }
+      else if (r < 0.8) { fx('🖕', 'angry', 1600); }
+      else { fx('😶', 'cry', 2000); }
+    } else fx('🤞', 'hearts');
   }
 
   /** Pasillo con la gente que espera turno; los que faltan hoy van delante. */
@@ -754,8 +806,8 @@ export class DeskView {
     const surf = this.root.querySelector<HTMLElement>('.surface');
     if (!cur || !surf) return;
     for (const [id, p] of Object.entries(cur.open)) {
-      p.x = Math.max(6, Math.round(Math.random() * Math.max(10, surf.clientWidth - 200)));
-      p.y = Math.max(6, Math.round(Math.random() * Math.max(10, surf.clientHeight - 160)));
+      p.x = Math.max(6, Math.round(Math.random() * Math.max(10, surf.clientWidth - (p.folded ? 130 : 440))));
+      p.y = Math.max(6, Math.round(Math.random() * Math.max(10, surf.clientHeight - (p.folded ? 120 : 330))));
       const el = surf.querySelector<HTMLElement>(`.doc[data-doc="${id}"]`);
       if (el) { el.classList.add('scattered'); el.style.left = `${p.x}px`; el.style.top = `${p.y}px`; el.style.setProperty('--tilt', `${(Math.random() * 30 - 15).toFixed(1)}deg`); setTimeout(() => el.classList.remove('scattered'), 900); }
     }
@@ -1568,6 +1620,7 @@ export class DeskView {
     const prev = this.s.current?.stamped && !this.s.current.detained ? { look: APPLICANTS[appointmentById(this.s.current.appointment).applicant].look, verdict: this.s.current.stamped } : null;
     const fled = !!prev && !!bulletinToday(this.s)?.faces.some((f) => f.appt === this.s.current!.appointment);
     if (this.s.current?.detained) this.liftJail = true;
+    this.kissAt = null;
     this.jailPhase = '';
     clearTimeout(this.microTimer);
     const go = () => {

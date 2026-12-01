@@ -140,6 +140,8 @@ export interface GameState {
   wallPos?: Record<string, { x: number; y: number }>;
   /** Historias escuchadas (cuántas veces se paró a escuchar). */
   listened?: number;
+  /** A quién escuchó y qué le contó (para acordarse por la noche). */
+  heard?: { day: DayNum; name: string; line: string }[];
   /** Carteles de busca y captura de cada día. */
   bulletins?: Bulletin[];
   /** Primer día jugado (6 si se empezó directamente en modo infinito). */
@@ -481,6 +483,7 @@ export function listen(s: GameState): boolean {
   if (!cur || !v?.story || cur.listened) return false;
   cur.listened = true;
   s.listened = (s.listened ?? 0) + 1;
+  (s.heard ??= []).push({ day: s.day, name: APPLICANTS[appointmentById(cur.appointment).applicant].name, line: v.story[Math.floor(v.story.length / 2)] });
   cur.log.push({ who: 'f', text: '¿Está usted bien? Cuénteme, si quiere.' }, ...v.story.map((text) => ({ who: 'p' as const, text })));
   save(s);
   return true;
