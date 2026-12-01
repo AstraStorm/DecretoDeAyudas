@@ -36,6 +36,8 @@ export interface CaseRecord {
   bribe?: { amount: number; fake: boolean; kept: boolean };
   /** Lo detuvo en vez de resolver (busca y captura). */
   detained?: boolean;
+  /** Sellos FALSO/VÁLIDO puestos en sus papeles: falsos bien cazados y marcas equivocadas. */
+  marks?: { caught: number; wrong: number };
 }
 
 export interface Current {
@@ -68,6 +70,41 @@ export interface Current {
   reason?: string;
   /** Ya le ha escuchado su historia. */
   listened?: boolean;
+  /** Sellitos FALSO / VÁLIDO estampados en sus papeles (posición en % del papel). */
+  marks?: Record<string, { v: DocMark; x: number; y: number; rot: number }>;
+}
+
+export type DocMark = 'FALSO' | 'VALIDO';
+
+/** ¿El papel es falso o no vale? Manipulado, caducado o con un número que no es el de su identidad. */
+export function docIsFake(s: GameState, id: string): boolean {
+  const cur = s.current;
+  const f = DOCS[id]?.facts;
+  if (!f || !cur) return false;
+  if (f.flaw) return true;
+  if (f.identity && f.validUntil && f.validUntil < DAYS[s.day].date) return true;
+  const idNum = cur.docs.map((d) => DOCS[d]?.facts).find((x) => x?.identity && x.dni)?.dni;
+  return !!(idNum && f.dni && !f.identity && f.dni !== idNum);
+}
+
+const MARK_PROTESTS = [
+  '¿Falso? ¡Si me lo dieron en la ventanilla de al lado!',
+  'Oiga, eso es auténtico. Lo juro por mi madre.',
+  '¿Cómo que falso? ¿Me está llamando mentiroso?',
+  'Ese sello no se va a borrar, ¿eh? Luego me lo piden en otro sitio.',
+  'Pues yo lo pagué como si fuera bueno.',
+  'No me lo estropee, que es el único que tengo.',
+];
+
+/** Pone (o cambia) el sellito en un papel de la persona. Si es FALSO, protesta siempre: sea o no. */
+export function markDoc(s: GameState, id: string, v: DocMark, at: { x: number; y: number; rot: number }): boolean {
+  const cur = s.current;
+  if (!cur || cur.stamped || !cur.docs.includes(id) || !DOCS[id]?.facts) return false;
+  const was = cur.marks?.[id]?.v;
+  cur.marks = { ...(cur.marks ?? {}), [id]: { v, ...at } };
+  if (v === 'FALSO' && was !== 'FALSO') cur.log.push({ who: 'p', text: MARK_PROTESTS[Math.floor(Math.random() * MARK_PROTESTS.length)] });
+  save(s);
+  return true;
 }
 
 /** Frases de quien exige que le justifiquen la denegación. */
@@ -576,6 +613,7 @@ export function stamp(s: GameState): Grade | null {
   s.records.push({
     appointment: a.id, applicant: a.applicant, day: s.day, mode: v.mode, verdict, attached: [...cur.attached], missingDoc: cur.missingDoc, signature, decree: ctx.decree, asked: cur.asked, grade: g,
     bribe: b ? { amount: b.amount, fake: b.fake, kept: cur.bribe === 'kept' } : undefined,
+    marks: markTally(s),
   });
   cur.stamped = verdict;
   const reply = v.onStamp?.[verdict];
@@ -630,6 +668,18 @@ export function bornAbroad(applicant: string): boolean {
     .some((id) => DOCS[id]?.facts?.birthplace?.foreign);
 }
 
+function markTally(s: GameState): CaseRecord['marks'] {
+  const m = Object.entries(s.current?.marks ?? {});
+  if (!m.length) return undefined;
+  let caught = 0, wrong = 0;
+  for (const [id, { v }] of m) {
+    const fake = docIsFake(s, id);
+    if (v === 'FALSO' && fake) caught++;
+    else if ((v === 'FALSO') !== fake) wrong++;
+  }
+  return { caught, wrong };
+}
+
 export interface IncomeLine { label: string; amount: number }
 
 /** Multa que le tocó a cada error del día, en orden (la primera es un aviso). */
@@ -655,6 +705,8 @@ export function dayIncome(s: GameState, day: DayNum): { lines: IncomeLine[]; tot
       lines.push(r.bribe.fake ? { label: `Sobre de ${name} · billetes FALSOS (le han timado)`, amount: 0 } : { label: `Sobre de ${name} (no consta en ningún sitio)`, amount: r.bribe.amount });
       if (r.grade.result === 'error') lines.push({ label: `Inspección · expediente por cohecho (${name})`, amount: -ECONOMY.bribeFine });
     }
+    if (r.marks?.caught) lines.push({ label: `Plus de verificación · ${r.marks.caught > 1 ? `${r.marks.caught} papeles falsos sellados` : 'papel falso sellado'} (${name})`, amount: ECONOMY.markBonus * r.marks.caught });
+    if (r.marks?.wrong) lines.push({ label: `Sello mal puesto en ${r.marks.wrong > 1 ? `${r.marks.wrong} papeles` : 'un papel'} de ${name} (reclamación)`, amount: -ECONOMY.markFine * r.marks.wrong });
   }
   if (day === 8 && flag(s, 'inspectorPassed')) lines.push({ label: 'Felicitación de Inspección (el del sobre era un inspector)', amount: 50 });
   if (day === 7 && flag(s, 'familiaDeal')) lines.push({ label: 'Adelanto de Don Ramiro («para que no le falte de nada»)', amount: 300 });

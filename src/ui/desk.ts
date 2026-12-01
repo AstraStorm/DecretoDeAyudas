@@ -4,9 +4,10 @@ import { APPLICANTS, DAYS, DOCS } from '../data/cases';
 import { ARTICLES, DECREES, DECREE_ORDER } from '../data/decrees';
 import {
   appointmentById, ask, bribeOf, dayNumber, eventsToday, hasEvent, setReason, bulletinId, bulletinToday, callNext, canCallNext, clockLabel, currentAssessment, detain, drawer, giveBack, giveItem, listen, ownedBefore, resolutionId, returnables, tasksToday, dayAppointments, evaluationContext, finesOfDay, isEndless, setBribe, setMissingDoc, setVerdict, tick, timeUp,
-  signatureFree, stamp, stampProblems, toggleArticle, variantOf, save, type GameState,
+  signatureFree, stamp, stampProblems, toggleArticle, variantOf, save, markDoc, type DocMark, type GameState,
 } from '../engine/state';
 import { artLabel } from '../engine/rules';
+import { ECONOMY } from '../data/story';
 import { MISSING_DOC_TYPES, type Verdict } from '../engine/types';
 import { closedHTML, DOC_ICON, esc, giftSVG, lookKey, paperHTML, portraitSVG, queueFigureSVG, rich } from './paper';
 import type { Look } from '../engine/types';
@@ -90,6 +91,7 @@ const DECOR: Record<string, { kind: string; label: string }> = {
 };
 
 const INK: Record<Verdict, string> = { SI: '#2f6b3a', NO: '#b3261e', PROV: '#b9821a' };
+const MARK_INK: Record<DocMark, string> = { FALSO: '#b3261e', VALIDO: '#1f5f8b' };
 
 /** Marca del sello: aro con el nombre de la oficina, palabra grande y fecha, con tinta desigual. */
 function stampMark(word: string, color: string, date: string, seed: string): string {
@@ -134,6 +136,7 @@ export class DeskView {
   private inspecting = false;
   private picked: HTMLElement | null = null;
   private stampFlash = false;
+  private freshMark: string | null = null;
   /** Animaciones que solo deben verse una vez. */
   private shownAppt = '';
   private shownLines = 0;
@@ -141,6 +144,8 @@ export class DeskView {
   private justOpened = '';
   private wasLocked = true;
   private holding = false;
+  /** Sellito de papeles en la mano: FALSO o VÁLIDO. */
+  private docStamp: DocMark | null = null;
   private cursor: HTMLElement | null = null;
   private pointer = { x: 0, y: 0 };
   private talkTimer = 0;
@@ -195,10 +200,14 @@ export class DeskView {
     root.addEventListener('drop', (e) => this.onDrop(e));
     root.addEventListener('pointerdown', (e) => this.onPointerDown(e));
     root.addEventListener('pointermove', (e) => this.moveCursor(e));
-    root.addEventListener('contextmenu', (e) => { if (this.holding) { e.preventDefault(); this.dropStamp(); } });
+    root.addEventListener('contextmenu', (e) => {
+      if (this.docStamp) { e.preventDefault(); this.docStamp = null; this.render(); }
+      else if (this.holding) { e.preventDefault(); this.dropStamp(); }
+    });
     window.addEventListener('keydown', (e) => {
       if (!this.root.isConnected) return;
-      if (e.key === 'Escape' && this.holding) this.dropStamp();
+      if (e.key === 'Escape' && this.docStamp) { this.docStamp = null; this.render(); }
+      else if (e.key === 'Escape' && this.holding) this.dropStamp();
       else if (e.key === 'Escape' && this.inspecting) this.toggleInspect();
       if (e.code === 'Space' && !(e.target as HTMLElement).matches('input, select, textarea, button') && this.s.current) { e.preventDefault(); this.toggleInspect(); }
     });
@@ -252,7 +261,7 @@ export class DeskView {
         <button class="tb-btn" data-act="mute" type="button" title="Sonido (M)">${sfx.isMuted() ? '🔇' : '🔊'}</button>
         <button class="tb-btn" data-act="menu" type="button">Menú</button>
       </header>
-      <main class="office ${this.holding ? 'holding' : ''} ${this.inspecting ? 'inspecting' : ''}">
+      <main class="office ${this.holding || this.docStamp ? 'holding' : ''} ${this.inspecting ? 'inspecting' : ''}">
         ${this.queueHTML(entering)}
         <section class="counter">
           <div class="window ${pending.length ? 'return-target' : ''}" data-window>
@@ -305,6 +314,8 @@ export class DeskView {
           </div>
           ${this.printerHTML()}
           ${cur ? `<button type="button" class="inspect-btn ${this.inspecting ? 'on' : ''}" data-act="inspect" title="Comparar datos de los papeles (barra espaciadora)">🔍 ${this.inspecting ? 'Inspeccionando… (Esc)' : 'Inspeccionar'}</button>` : ''}
+          ${cur && !cur.stamped ? `<div class="markers" title="Sellos para marcar cada papel de la persona. Un falso bien cazado: +${ECONOMY.markBonus} €. Un sello mal puesto: −${ECONOMY.markFine} €.">${(['FALSO', 'VALIDO'] as DocMark[]).map((m) => `<button type="button" class="marker marker--${m} ${this.docStamp === m ? 'on' : ''}" data-act="doc-stamp" data-id="${m}">${m === 'FALSO' ? '✖ FALSO' : '✔ VÁLIDO'}</button>`).join('')}</div>` : ''}
+          ${this.docStamp ? '<div class="inspect-hint">Pulse sobre un papel abierto de la persona para sellarlo. Se puede cambiar. Esc o clic derecho para soltar el sello.</div>' : ''}
           ${this.inspecting ? '<div class="inspect-hint">Pulse dos datos para compararlos: números, nombres, la foto con la cara de la persona, la validez con el calendario. El típex y los sellos, con uno basta.</div>' : ''}
           <div class="surface">
             ${Object.keys(cur?.open ?? {}).map((id) => this.docHTML(id)).join('')}
@@ -320,7 +331,7 @@ export class DeskView {
 
         <section class="resolve">${this.resolvePanel()}</section>
       </main>
-      ${this.holding ? `<div class="stamp-cursor" aria-hidden="true" style="--ink:${INK[cur?.verdict ?? 'NO']}"><div class="stamp-cursor__handle"></div><div class="stamp-cursor__base"></div></div>` : ''}`;
+      ${this.holding || this.docStamp ? `<div class="stamp-cursor ${this.docStamp ? 'stamp-cursor--mini' : ''}" aria-hidden="true" style="--ink:${this.docStamp ? MARK_INK[this.docStamp] : INK[cur?.verdict ?? 'NO']}"><div class="stamp-cursor__handle"></div><div class="stamp-cursor__base"></div></div>` : ''}`;
 
     if (entering) { sfx.ding(); sfx.steps(4, 0.16); }
     if (this.printFile) { this.printFile = false; setTimeout(() => sfx.printer(), 300); }
@@ -366,7 +377,6 @@ export class DeskView {
       const v = cur!.stamped!;
       setTimeout(() => this.stampReaction(v), 1500);
       if (this.printing.size) this.printOut();
-      if (cur!.stamped !== 'NO') setTimeout(() => returnables(this.s).forEach((d, i) => setTimeout(() => this.handBack(d), i * 200)), 1700);
       if (this.newGift) this.giftToWall();
     }
     // la boca se mueve mientras salen sus frases
@@ -394,7 +404,16 @@ export class DeskView {
       ? cur.bribe ? `<div class="bribe-done">${cur.bribe === 'kept' ? '💰 En su bolsillo' : '↩ Devuelto'}</div>`
       : `<div class="bribe-actions"><button type="button" class="bribe-btn bribe-btn--keep" data-act="bribe" data-id="kept">Quedármelo</button><button type="button" class="bribe-btn" data-act="bribe" data-id="returned">Devolverlo</button></div>`
       : '';
-    return `<div class="doc ${p.folded ? 'doc--folded' : ''} ${unread ? 'unread' : ''} ${anim} ${this.printing.has(id) ? 'printing' : ''}" data-doc="${id}" style="left:${p.x}px;top:${p.y}px;z-index:${p.z}" title="${p.folded ? 'Clic para abrir · arrastre para mover' : 'Arrastre para mover'}">${p.folded ? '' : `<button type="button" class="doc__close" data-act="close-doc" data-id="${id}" aria-label="Doblar" title="Doblar">×</button>`}${p.folded ? closedHTML(d, owner) : paperHTML(d, owner)}${bribe}</div>`;
+    return `<div class="doc ${p.folded ? 'doc--folded' : ''} ${unread ? 'unread' : ''} ${anim} ${this.printing.has(id) ? 'printing' : ''}" data-doc="${id}" style="left:${p.x}px;top:${p.y}px;z-index:${p.z}" title="${p.folded ? 'Clic para abrir · arrastre para mover' : 'Arrastre para mover'}">${p.folded ? '' : `<button type="button" class="doc__close" data-act="close-doc" data-id="${id}" aria-label="Doblar" title="Doblar">×</button>`}${p.folded ? closedHTML(d, owner) : paperHTML(d, owner)}${this.markHTML(id, !!p.folded)}${bribe}</div>`;
+  }
+
+  private markHTML(id: string, folded: boolean): string {
+    const m = this.s.current?.marks?.[id];
+    if (!m) return '';
+    const text = m.v === 'FALSO' ? 'FALSO' : 'VÁLIDO';
+    return folded
+      ? `<i class="doc-mark doc-mark--chip doc-mark--${m.v}">${text}</i>`
+      : `<div class="doc-mark doc-mark--${m.v} ${this.freshMark === id ? 'fresh' : ''}" style="left:${m.x}%;top:${m.y}%;--srot:${m.rot}deg">${text}</div>`;
   }
 
   /** Llega un papel: se añade a la bandeja y a la mesa sin redibujar la garita (no corta el diálogo). */
@@ -1144,6 +1163,7 @@ export class DeskView {
   private pickStamp(): void {
     if (!this.s.current || this.s.current.stamped || stampProblems(this.s).length) return;
     this.holding = !this.holding;
+    this.docStamp = null;
     if (this.holding) sfx.lift(); else sfx.tap();
   }
 
@@ -1205,6 +1225,28 @@ export class DeskView {
   // ------------------------------------------------------------ eventos
 
   private onClick(e: MouseEvent): void {
+    if (this.docStamp) {
+      const t = e.target as HTMLElement;
+      const btn = t.closest<HTMLElement>('[data-act="doc-stamp"]');
+      if (!btn) {
+        const el = t.closest<HTMLElement>('.doc');
+        const id = el?.dataset.doc;
+        const cur = this.s.current;
+        if (el && id && cur && !cur.open[id]?.folded && cur.docs.includes(id)) {
+          const r = el.getBoundingClientRect();
+          const at = { x: Math.round(((e.clientX - r.left) / r.width) * 100), y: Math.round(((e.clientY - r.top) / r.height) * 100), rot: Math.round(Math.random() * 24 - 12) };
+          if (markDoc(this.s, id, this.docStamp, at)) {
+            sfx.stamp();
+            inkBurst(e.clientX, e.clientY, MARK_INK[this.docStamp]);
+            this.freshMark = id;
+            this.render();
+            this.freshMark = null;
+          }
+          return;
+        }
+        if (el) { sfx.buzz(); return; }
+      }
+    }
     // con el sello en la mano, la hoja del expediente es la diana
     if (this.holding) {
       const file = (e.target as HTMLElement).closest<HTMLElement>('[data-file]');
@@ -1233,6 +1275,14 @@ export class DeskView {
       case 'voices': voices.toggle(); sfx.click(); break;
       case 'music': music.toggle('oficina'); sfx.click(); break;
       case 'inspect': return this.toggleInspect();
+      case 'doc-stamp': {
+        if (!s.current || s.current.stamped) return;
+        if (this.inspecting) this.inspecting = false;
+        this.holding = false;
+        this.docStamp = this.docStamp === id ? null : (id as DocMark);
+        if (this.docStamp) sfx.lift(); else sfx.tap();
+        break;
+      }
       case 'page': {
         const n = this.bookPages(this.bookTab).length;
         const to = id === 'prev' ? this.bookPage - 1 : id === 'next' ? this.bookPage + 1 : Number(id);
@@ -1614,6 +1664,7 @@ export class DeskView {
   private nextPerson(): void {
     if (this.leaving || !canCallNext(this.s)) return;
     this.holding = false;
+    this.docStamp = null;
     // el que se va se calla ya: nada de seguir hablando mientras entra el otro
     this.hushPerson();
     // quien se va: su cara y cómo le ha ido (para verle marcharse por el pasillo)
@@ -1809,7 +1860,7 @@ export class DeskView {
 
   /** Arrastrar papeles: se levantan, se inclinan según la velocidad y al soltarlos se asientan. */
   private onPointerDown(e: PointerEvent): void {
-    if (this.holding) { this.cursor?.classList.add('press'); return; }
+    if (this.holding || this.docStamp) { this.cursor?.classList.add('press'); return; }
     if (this.inspecting && (e.target as HTMLElement).closest('[data-k]')) return;
     const item = (e.target as HTMLElement).closest<HTMLElement>('.doc.item');
     if (item) return this.dragItem(e, item);

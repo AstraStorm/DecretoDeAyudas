@@ -16,6 +16,9 @@ export const ECONOMY = {
   penaltyStep: 5,
   /** Expediente por cohecho: sobre aceptado en un caso mal resuelto. */
   bribeFine: 60,
+  /** Sellito FALSO en un papel que de verdad lo era, y multa por cada sellito equivocado. */
+  markBonus: 5,
+  markFine: 5,
 };
 
 /** Multa del error número `k` (0, 1, 2…) del día. */

@@ -187,3 +187,22 @@ body.bsod::before { content: ':( Su ventanilla se ha encontrado con un problema'
 .micro-fx--hearts:nth-of-type(2) { left: 30%; } .micro-fx--hearts:nth-of-type(3) { left: 58%; } .micro-fx--hearts:nth-of-type(4) { left: 46%; top: 30%; }
 .kiss--stay { animation: none; }
 .home__heard { font-style: italic; opacity: 0.85; border-left: 3px solid #a0784a; padding-left: 10px; }
+
+/* ---------- sellitos FALSO / VÁLIDO en los papeles ---------- */
+.markers { position: absolute; left: 10px; bottom: 50px; z-index: 30; display: flex; gap: 6px; }
+.marker { font: 800 11px/1 'Courier New', monospace; letter-spacing: 0.08em; padding: 6px 9px; border-radius: 4px; cursor: pointer; background: #f6f1e3; border: 2px solid currentColor; box-shadow: 0 2px 0 rgba(0,0,0,0.25); transition: transform 0.1s; }
+.marker--FALSO { color: #b3261e; }
+.marker--VALIDO { color: #1f5f8b; }
+.marker:hover { transform: translateY(-1px); }
+.marker.on { background: currentColor; }
+.marker.on { color: #fff; }
+.marker--FALSO.on { background: #b3261e; border-color: #b3261e; }
+.marker--VALIDO.on { background: #1f5f8b; border-color: #1f5f8b; }
+.stamp-cursor--mini { transform-origin: 50% 100%; width: 46px; height: 64px; }
+.stamp-cursor--mini .stamp-cursor__handle, .stamp-cursor--mini .stamp-cursor__base { scale: 0.66; transform-origin: 50% 100%; }
+.doc-mark { position: absolute; z-index: 5; pointer-events: none; transform: translate(-50%, -50%) rotate(var(--srot, -8deg)); font: 900 22px/1 'Courier New', monospace; letter-spacing: 0.14em; padding: 4px 10px; border: 3px double currentColor; border-radius: 6px; opacity: 0.82; mix-blend-mode: multiply; text-shadow: 0 0 1px currentColor; }
+.doc-mark--FALSO { color: #b3261e; }
+.doc-mark--VALIDO { color: #1f5f8b; }
+.doc-mark.fresh { animation: v3-docmark 0.32s cubic-bezier(.2,1.6,.4,1); }
+.doc-mark--chip { left: auto; right: 4px; top: 4px; transform: rotate(-6deg); font-size: 10px; padding: 2px 5px; border-width: 2px; font-style: normal; }
+@keyframes v3-docmark { from { transform: translate(-50%, -50%) rotate(var(--srot)) scale(1.8); opacity: 0; } to { transform: translate(-50%, -50%) rotate(var(--srot)) scale(1); opacity: 0.82; } }
