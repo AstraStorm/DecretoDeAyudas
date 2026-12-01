@@ -1,0 +1,231 @@
+import './style.css';
+import './juice.css';
+import './queue.css';
+import { DAYS } from './data/cases';
+import { clearSave, finishAudit, finishHome, load, newGame, save, startDay, type GameState } from './engine/state';
+import { DeskView } from './ui/desk';
+import { countUp } from './ui/juice';
+import { sfx } from './ui/sfx';
+import { auditScreen, finalScreen, homeScreen, menuOverlay, morningScreen, titleScreen } from './ui/screens';
+
+const app = document.getElementById('app')!;
+let state: GameState | null = load();
+let armedNew = false;
+let view: DeskView | null = null;
+/** Se acaba de pulsar «Abrir ventanilla»: los fluorescentes se encienden. */
+let lightsOn = false;
+/** Sonidos programados de la pantalla actual (se cancelan al cambiar). */
+let timers: number[] = [];
+const later = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
+
+function continueLabel(s: GameState | null): string {
+  if (!s) return '';
+  if (s.phase === 'final') return '(informe final)';
+  return `(día ${s.day} · ${DAYS[s.day].dateLabel.split(',')[0].toLowerCase()})`;
+}
+
+function show(): void {
+  if (!state) return showTitle();
+  const s = state;
+  paintMute();
+  timers.forEach(clearTimeout);
+  timers = [];
+  if (s.phase !== 'desk') sfx.stopHum();
+  if (s.phase === 'morning') {
+    app.innerHTML = morningScreen(s);
+    sfx.paper();
+    later(550, () => sfx.slide());
+  } else if (s.phase === 'desk') {
+    app.innerHTML = '';
+    const host = document.createElement('div');
+    host.className = `desk-screen ${lightsOn ? 'opening' : ''}`;
+    app.append(host);
+    if (lightsOn) sfx.lightsOn(); else sfx.startHum();
+    lightsOn = false;
+    view = new DeskView(host, s, () => show(), () => openMenu());
+    view.render();
+    view.startTutorial();
+  } else if (s.phase === 'audit') {
+    app.innerHTML = auditScreen(s);
+    playAudit();
+  } else if (s.phase === 'home') {
+    app.innerHTML = homeScreen(s);
+    updateHome();
+    playHome();
+  } else {
+    app.innerHTML = finalScreen(s);
+    app.querySelectorAll<HTMLElement>('.kpi b[data-count]').forEach((el, i) => countUp(el, Number(el.dataset.count), { delay: 650 + i * 200, suffix: el.dataset.suffix, tick: true }));
+    later(500, () => sfx.stamp());
+  }
+}
+
+/** Auditoría: cada fila cae con su veredicto (y su sonido). */
+function playAudit(): void {
+  const rows = [...app.querySelectorAll<HTMLElement>('.audit-table tbody tr')];
+  rows.forEach((r, i) => later(620 + i * 450, () => {
+    sfx.thunk();
+    const res = r.dataset.res;
+    if (res === 'ok') sfx.tick();
+    else if (res === 'error') sfx.buzz();
+    else sfx.loss();
+  }));
+  const after = 700 + rows.length * 450;
+  const paid = app.querySelector<HTMLElement>('.report__totals [data-count]');
+  if (paid) countUp(paid, Number(paid.dataset.count), { delay: after, suffix: paid.dataset.suffix, tick: true });
+  later(after, () => sfx.stamp());
+}
+
+/** Casa: el libro de cuentas se rellena; ingresos suenan a moneda, gastos a pérdida. */
+function playHome(): void {
+  app.querySelectorAll<HTMLElement>('.ledger tr[data-amount]').forEach((r, i) => later(500 + (i + 1) * 300, () => (Number(r.dataset.amount) < 0 ? sfx.loss() : sfx.coin())));
+  const total = app.querySelector<HTMLElement>('.ledger [data-count]');
+  if (total) {
+    const n = app.querySelectorAll('.ledger tr').length - 1;
+    countUp(total, Number(total.dataset.count), { from: Number(total.dataset.from), delay: 500 + n * 300, suffix: ' €', tick: true });
+  }
+}
+
+function showTitle(): void {
+  sfx.stopHum();
+  app.innerHTML = titleScreen(!!load(), continueLabel(load()));
+}
+
+function openMenu(): void {
+  const div = document.createElement('div');
+  div.innerHTML = menuOverlay();
+  app.append(div.firstElementChild!);
+}
+
+app.addEventListener('click', (e) => {
+  const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
+  if (!t) return;
+  if (t.closest('.desk-screen')) return; // la ventanilla gestiona sus propios clics
+  if (t.matches('button')) sfx.thunk();
+  switch (t.dataset.act) {
+    case 'new': {
+      // si hay partida guardada, pedir un segundo clic en vez de un diálogo del navegador
+      const saved = load();
+      if (saved && saved.phase !== 'final' && !armedNew) {
+        armedNew = true;
+        t.textContent = 'Pulse otra vez: se borrará la partida actual';
+        setTimeout(() => { armedNew = false; if (t.isConnected) t.textContent = 'Nueva partida'; }, 3500);
+        return;
+      }
+      armedNew = false;
+      clearSave();
+      state = newGame();
+      save(state);
+      return show();
+    }
+    case 'continue':
+      state = load();
+      return show();
+    case 'open-window':
+      lightsOn = true;
+      startDay(state!);
+      return show();
+    case 'after-audit':
+      finishAudit(state!);
+      return show();
+    case 'title':
+      state = null;
+      return showTitle();
+    case 'sleep': {
+      const bought = [...app.querySelectorAll<HTMLInputElement>('[data-exp]:checked')].map((i) => i.dataset.exp!);
+      if (finishHome(state!, bought)) show();
+      return;
+    }
+    case 'tutorial':
+      document.querySelector('.overlay')?.remove();
+      view?.startTutorial(true);
+      return;
+    case 'close-menu':
+      if ((e.target as HTMLElement).closest('.overlay__box') && !t.classList.contains('big-btn')) return;
+      document.querySelector('.overlay')?.remove();
+      return;
+  }
+});
+
+/** Casa: recalcula lo que queda al marcar o desmarcar gastos. */
+function updateHome(): void {
+  const total = Number(app.querySelector<HTMLElement>('[data-money]')?.dataset.money ?? 0);
+  const boxes = [...app.querySelectorAll<HTMLInputElement>('[data-exp]')];
+  const used = boxes.filter((b) => b.checked).reduce((t, b) => t + Number(b.dataset.amount), 0);
+  const left = total - used;
+  const out = app.querySelector<HTMLElement>('[data-left]');
+  if (out) {
+    const before = parseInt(out.textContent ?? '', 10);
+    out.textContent = `${left} €`;
+    out.classList.toggle('neg', left < 0);
+    if (!Number.isNaN(before) && before !== left) { out.classList.remove('bump'); void out.offsetWidth; out.classList.add('bump'); }
+  }
+  const btn = app.querySelector<HTMLButtonElement>('[data-act=sleep]');
+  if (btn) btn.disabled = left < 0;
+}
+app.addEventListener('change', (e) => {
+  const t = e.target as HTMLInputElement;
+  if (!t.matches('[data-exp]')) return;
+  if (t.checked) sfx.loss(); else sfx.coin();
+  updateHome();
+});
+
+// botón de sonido, siempre a mano (tecla M)
+const muteBtn = document.createElement('button');
+muteBtn.type = 'button';
+muteBtn.className = 'mute-btn';
+function paintMute(): void {
+  const b = document.querySelector<HTMLButtonElement>('.mute-btn');
+  if (b) { b.textContent = sfx.isMuted() ? '🔇' : '🔊'; b.title = sfx.isMuted() ? 'Activar sonido (M)' : 'Silenciar (M)'; }
+  const tb = document.querySelector<HTMLButtonElement>('.tb-btn[data-act=mute]');
+  if (tb) tb.textContent = sfx.isMuted() ? '🔇' : '🔊';
+}
+const toggleMute = () => {
+  const off = sfx.toggleMute();
+  paintMute();
+  if (!off) { sfx.click(); if (state?.phase === 'desk') sfx.startHum(); }
+};
+muteBtn.addEventListener('click', toggleMute);
+window.addEventListener('keydown', (e) => { if ((e.key === 'm' || e.key === 'M') && !(e.target as HTMLElement).matches('input, select, textarea')) toggleMute(); });
+paintMute();
+document.body.append(muteBtn);
+
+// el fluorescente: se ve en el techo y de vez en cuando se apaga, con chasquido
+const lamp = document.createElement('div');
+lamp.className = 'lamp';
+lamp.setAttribute('aria-hidden', 'true');
+lamp.innerHTML = '<i class="lamp__chain lamp__chain--l"></i><i class="lamp__chain lamp__chain--r"></i><div class="lamp__cone"></div><div class="lamp__housing"></div><div class="lamp__tube"></div><i class="lamp__fly"></i>';
+document.body.append(lamp);
+// motas de polvo en el haz de luz
+const motes = document.createElement('div');
+motes.className = 'motes';
+motes.setAttribute('aria-hidden', 'true');
+motes.innerHTML = Array.from({ length: 26 }, () => `<i style="left:${(Math.random() * 100).toFixed(1)}%;top:${(Math.random() * 40).toFixed(1)}%;--s:${(2 + Math.random() * 3).toFixed(1)}px;--t:${(10 + Math.random() * 12).toFixed(1)}s;--d:${(-Math.random() * 20).toFixed(1)}s;--dx:${(Math.random() * 80 - 40).toFixed(0)}px"></i>`).join('');
+document.body.append(motes);
+const FLICKERS: [string, number][][] = [
+  [['dark', 70], ['', 60], ['dark', 120], ['', 0]],
+  [['dim', 90], ['dark', 50], ['dim', 80], ['', 0]],
+  [['dark', 60], ['', 40], ['dark', 40], ['', 90], ['dark', 700], ['dim', 120], ['', 0]],
+];
+function flicker(): void {
+  const seq = FLICKERS[Math.floor(Math.random() * FLICKERS.length)];
+  let t = 0;
+  for (const [cls, ms] of seq) {
+    const first = t === 0;
+    setTimeout(() => {
+      document.body.classList.remove('dark', 'dim');
+      if (cls) document.body.classList.add(cls);
+      if (cls === 'dark' && first) sfx.zap();
+    }, t);
+    t += ms;
+  }
+}
+(function loop() {
+  setTimeout(() => { if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) flicker(); loop(); }, 16000 + Math.random() * 16000);
+})();
+
+// arranque: siempre en la portada (Nueva partida / Continuar)
+state = null;
+showTitle();
+
+// gancho de pruebas
+Object.assign(window, { decreto: { get state() { return state; }, load } });

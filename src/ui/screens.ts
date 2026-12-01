@@ -1,0 +1,161 @@
+// Pantallas fuera de la ventanilla: portada, mañana (decreto del día),
+// auditoría diaria e informe final.
+import { APPLICANTS, DAYS } from '../data/cases';
+import { ARTICLES, DECREES } from '../data/decrees';
+import { appointmentById, consequences, dayIncome, finalSavings, savingsAtNight, summary, type GameState } from '../engine/state';
+import { EPILOGUE, EXPENSES, HOME_LINES, MEMOS, NEWSPAPERS } from '../data/story';
+import { artLabel } from '../engine/rules';
+import { esc, rich } from './paper';
+
+export function titleScreen(hasSave: boolean, canContinueLabel: string): string {
+  return `
+    <div class="flicker" aria-hidden="true"></div>
+    <div class="screen title">
+      <div class="title__card">
+        <div class="title__stamp">REGISTRO DE ENTRADA</div>
+        <h1>DECRETO<br>DE MAÑANA</h1>
+        <p class="title__sub">Ventanilla 4 · Ayudas extraordinarias al alquiler</p>
+        <div class="title__btns">
+          <button type="button" class="big-btn" data-act="new">Nueva partida</button>
+          <button type="button" class="big-btn big-btn--alt" data-act="continue" ${hasSave ? '' : 'disabled'}>Continuar${hasSave ? ` <small>${esc(canContinueLabel)}</small>` : ''}</button>
+        </div>
+        <p class="title__note">Tres días. Doce citas. Un sello. Una firma al día.<br>El reglamento cambia cada mañana; la gente, no tanto.</p>
+      </div>
+    </div>`;
+}
+
+export function morningScreen(s: GameState): string {
+  const day = DAYS[s.day];
+  const d = DECREES[day.decree];
+  return `
+    <div class="flicker" aria-hidden="true"></div>
+    <div class="screen morning">
+      <div class="morning__grid">
+      <div class="paper-news">
+        <div class="news__name">${esc(NEWSPAPERS[s.day].name)}</div>
+        <div class="news__date">${esc(day.dateLabel)} · 1 €</div>
+        <h2 class="news__head">${esc(NEWSPAPERS[s.day].headline)}</h2>
+        <p class="news__sub">${esc(NEWSPAPERS[s.day].sub)}</p>
+        <div class="news__small">${NEWSPAPERS[s.day].small.map((t) => `<p>${esc(t)}</p>`).join('')}</div>
+      </div>
+      <div class="memo">
+        <div class="memo__head">DÍA ${s.day} · ${esc(day.dateLabel.toUpperCase())}</div>
+        ${day.morning.map((t) => `<p>${esc(t)}</p>`).join('')}
+        <div class="circular">${MEMOS[s.day].map((t, i) => (i === 0 ? `<div class="circular__head">${esc(t)}</div>` : `<p>${esc(t)}</p>`)).join('')}</div>
+        <div class="memo__decree">
+          <h2>${esc(d.title)}</h2>
+          ${d.preamble ? `<p class="dec__pre">${esc(d.preamble)}</p>` : ''}
+          ${d.circular ? `<p class="dec__circ">Circular de apertura: ${esc(d.circular)}</p>` : ''}
+          <p class="memo__label">Novedades de hoy (marcadas «NUEVO HOY» en el libro):</p>
+          ${d.changed.map((id) => `<p class="memo__art"><b>Art. ${ARTICLES[id].num}.</b> ${rich(ARTICLES[id].text)}</p>`).join('')}
+        </div>
+        <button type="button" class="big-btn" data-act="open-window">Abrir ventanilla</button>
+      </div>
+      </div>
+    </div>`;
+}
+
+const VNAME = { SI: 'SÍ', NO: 'NO', PROV: 'SÍ PROV.' } as const;
+const CNAME = { SI: 'CERRAR', NO: 'REINTEGRO', PROV: 'PRÓRROGA' } as const;
+
+export function auditScreen(s: GameState): string {
+  const recs = s.records.filter((r) => r.day === s.day);
+  const errors = recs.filter((r) => r.grade.result === 'error').length;
+  const missed = recs.filter((r) => r.grade.result === 'missed').length;
+  const paidToday = s.payments.filter((p) => p.day === s.day).reduce((t, p) => t + p.amount, 0);
+  return `
+    <div class="flicker" aria-hidden="true"></div>
+    <div class="screen audit">
+      <div class="report" style="--after:${(0.7 + recs.length * 0.45).toFixed(2)}s">
+        <div class="report__head">AUDITORÍA · DÍA ${s.day} <span>${esc(DAYS[s.day].dateLabel)}</span></div>
+        <table class="audit-table">
+          <thead><tr><th>Exp.</th><th>Solicitante</th><th>Resolución</th><th>Resultado</th><th>Observaciones</th></tr></thead>
+          <tbody>
+            ${recs.map((r, i) => {
+              const a = appointmentById(r.appointment);
+              const res = r.grade.result;
+              return `<tr class="row--${res}" style="--i:${i}" data-res="${res}">
+                <td>${esc(a.id.toUpperCase())}</td>
+                <td>${esc(APPLICANTS[r.applicant].name)}${r.mode === 'closing' ? ' <small>(cierre)</small>' : ''}</td>
+                <td><b>${r.mode === 'closing' ? CNAME[r.verdict] : VNAME[r.verdict]}</b>${r.attached.length ? `<br><small>${r.attached.map(artLabel).join(', ')}</small>` : ''}</td>
+                <td>${res === 'ok' ? '✔ Correcto' : res === 'error' ? '✘ Resolución incorrecta' : '◐ Oportunidad perdida'}</td>
+                <td>${esc(r.grade.message)}${r.grade.articles.length && res !== 'ok' ? `<br><small class="corr">Correspondía: ${r.grade.articles.map(artLabel).join(', ')}</small>` : ''}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+        <div class="report__totals">
+          <span>Errores: <b>${errors}</b></span><span>Oportunidades perdidas: <b>${missed}</b></span><span>Pagado hoy: <b data-count="${paidToday}" data-suffix=" €">${paidToday} €</b></span>
+          <span>Firma: <b>${s.signatures[s.day] ? 'gastada' : 'sin usar'}</b></span>
+        </div>
+        <button type="button" class="big-btn" data-act="after-audit">Irse a casa</button>
+      </div>
+    </div>`;
+}
+
+export function finalScreen(s: GameState): string {
+  const sum = summary(s);
+  const cons = consequences(s);
+  const provs = s.provisionals;
+  return `
+    <div class="flicker" aria-hidden="true"></div>
+    <div class="screen final">
+      <div class="report report--final">
+        <div class="report__head">INFORME DE GESTIÓN · SEMANA 10 <span>Confidencial (se filtrará)</span></div>
+        <div class="kpis">
+          <div class="kpi" style="--i:0;--gap:0.2s"><b data-count="${sum.paid}" data-suffix=" €">${sum.paid} €</b><span>Ayudas pagadas (${s.payments.length})</span></div>
+          <div class="kpi" style="--i:1;--gap:0.2s"><b data-count="${sum.debt}" data-suffix=" €">${sum.debt} €</b><span>Deudas generadas</span></div>
+          <div class="kpi" style="--i:2;--gap:0.2s"><b data-count="${sum.errors}">${sum.errors}</b><span>Errores de auditoría</span></div>
+          <div class="kpi" style="--i:3;--gap:0.2s"><b data-count="${sum.missed}">${sum.missed}</b><span>Oportunidades perdidas</span></div>
+        </div>
+        <h3>Su casa</h3>
+        <p class="epilogue">${esc(s.home.find((h) => h.day === 3)?.bought.includes('alquiler') ? EPILOGUE.paid : EPILOGUE.unpaid)}</p>
+        <p class="provs">Ahorros finales: ${finalSavings(s)} € · Primas por denegar cobradas: ${[1, 2, 3].reduce((t, d) => t + dayIncome(s, d as 1 | 2 | 3).lines.filter((l) => l.label.startsWith('Prima') || l.label.startsWith('Complemento')).reduce((a, l) => a + l.amount, 0), 0)} €</p>
+        <h3>Consecuencias</h3>
+        <ol class="cons">${cons.map((c, i) => `<li style="--i:${i + 3};--gap:0.35s">${esc(c)}</li>`).join('')}</ol>
+        <h3>Provisionales</h3>
+        <p class="provs">${provs.length ? provs.map((p) => `${esc(APPLICANTS[p.applicant].name)}: ${p.status} (Decreto ${p.decree.slice(1)}, un único pago de 200 €)`).join(' · ') : 'Ninguno. Su firma sigue intacta y sin estrenar.'}</p>
+        <button type="button" class="big-btn" data-act="new">Nueva partida</button>
+        <button type="button" class="big-btn big-btn--alt" data-act="title">Volver a la portada</button>
+      </div>
+    </div>`;
+}
+
+export function menuOverlay(): string {
+  return `<div class="overlay" data-act="close-menu"><div class="overlay__box" data-stop>
+    <h2>Pausa para el café</h2>
+    <p>La partida se guarda sola después de cada acción.</p>
+    <button type="button" class="big-btn" data-act="close-menu">Volver a la ventanilla</button>
+    <button type="button" class="big-btn big-btn--alt" data-act="tutorial">Repetir tutorial</button>
+    <button type="button" class="big-btn big-btn--alt" data-act="title">Salir a la portada</button>
+  </div></div>`;
+}
+
+export function homeScreen(s: GameState): string {
+  const inc = dayIncome(s, s.day);
+  const money = savingsAtNight(s, s.day);
+  const prev = money - inc.total;
+  const items = EXPENSES[s.day];
+  // por defecto se marca lo que cabe, en orden (el alquiler va primero)
+  let budget = money;
+  const pre = new Set(items.filter((e) => (budget >= e.amount ? ((budget -= e.amount), true) : false)).map((e) => e.id));
+  return `
+    <div class="flicker" aria-hidden="true"></div>
+    <div class="screen home">
+      <div class="report report--home">
+        <div class="report__head">CASA · NOCHE DEL DÍA ${s.day} <span>Piso de 38 m² · 3º sin ascensor</span></div>
+        <p class="home__line">${esc(HOME_LINES[s.day])}</p>
+        <table class="ledger">
+          <tr style="--i:0;--gap:0.3s"><td>Ahorros</td><td>${prev} €</td></tr>
+          ${inc.lines.map((l, i) => `<tr class="${l.amount < 0 ? 'neg' : l.label.startsWith('Sueldo') ? '' : 'bonus'}" style="--i:${i + 1};--gap:0.3s" data-amount="${l.amount}"><td>${esc(l.label)}</td><td>${l.amount > 0 ? '+' : ''}${l.amount} €</td></tr>`).join('')}
+          <tr class="sum" style="--i:${inc.lines.length + 1};--gap:0.3s"><td>Disponible esta noche</td><td data-money="${money}" data-count="${money}" data-from="${prev}" data-suffix=" €">${money} €</td></tr>
+        </table>
+        <h3>Gastos</h3>
+        <div class="expenses">
+          ${items.map((e) => `<label class="expense ${e.required ? 'req' : ''}"><input type="checkbox" data-exp="${e.id}" data-amount="${e.amount}" ${pre.has(e.id) ? 'checked' : ''}> <span>${esc(e.label)}</span><b>${e.amount} €</b><small>Si no: ${esc(e.skipNote)}</small></label>`).join('')}
+        </div>
+        <p class="home__left">Le quedan: <b data-left>${money} €</b></p>
+        <button type="button" class="big-btn" data-act="sleep">${s.day < 3 ? 'Dormir (día siguiente)' : 'Dormir (informe final)'}</button>
+      </div>
+    </div>`;
+}

@@ -1,0 +1,314 @@
+// Aspecto de los papeles y retratos. Sin imágenes externas: todo CSS y SVG.
+import type { Applicant, DocDef, Look } from '../engine/types';
+
+export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+/** Texto de artículo: **así** se marca lo importante (se muestra en negrita). */
+export const rich = (s: string) => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+/** El mismo texto sin marcas (para títulos, auditoría…). */
+export const plain = (s: string) => s.replace(/\*\*/g, '');
+
+/** Pequeño desorden determinista por documento (giro, desalineado, tinta). */
+function jitter(id: string, k: number): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 16777619); }
+  h ^= k * 374761393;
+  return ((h >>> 0) % 1000) / 1000;
+}
+
+const val = (d: DocDef, key: string) => d.lines.find(([k]) => k.toLowerCase().startsWith(key.toLowerCase()))?.[1] ?? '';
+
+/** Filas etiqueta/valor con un poco de desalineado y tinta gastada. */
+function rows(d: DocDef, skip: string[] = []): string {
+  return d.lines
+    .filter(([k]) => !skip.includes(k))
+    .map(([k, v], i) => {
+      const off = Math.round((jitter(d.id, i + 7) - 0.5) * 10);
+      const ink = 0.72 + jitter(d.id, i + 20) * 0.28;
+      return k
+        ? `<div class="p-row" style="margin-left:${off}px"><span class="p-k">${esc(k)}</span><span class="p-v" style="opacity:${ink.toFixed(2)}">${esc(v)}</span></div>`
+        : `<p class="p-txt" style="margin-left:${off}px;opacity:${ink.toFixed(2)}">${esc(v)}</p>`;
+    })
+    .join('');
+}
+
+const foot = (d: DocDef) => (d.footer ? `<div class="p-foot">${esc(d.footer)}</div>` : '');
+
+/** Mini retrato para documentos de identidad. */
+function photo(owner?: Applicant): string {
+  return `<div class="id-photo">${owner ? portraitSVG(owner) : ''}</div>`;
+}
+
+const SHIELD = `<svg viewBox="0 0 40 48" class="shield" aria-hidden="true"><path d="M4 4h32v20c0 12-8 18-16 22C12 42 4 36 4 24Z" fill="#c9b37a" stroke="#6b5a2a" stroke-width="2"/><path d="M4 18h32M20 4v42" stroke="#6b5a2a" stroke-width="1.5"/><circle cx="20" cy="4" r="4" fill="#b3261e"/></svg>`;
+const BARCODE = (seed: string) => `<div class="barcode">${Array.from({ length: 34 }, (_, i) => `<i style="width:${1 + Math.floor(jitter(seed, i + 40) * 3)}px"></i>`).join('')}</div>`;
+
+/** Figura de cuerpo entero para la cola del pasillo (de espaldas a la luz, pequeña). */
+export function queueFigureSVG(L: Look, seed: string): string {
+  const legs = jitter(seed, 9) > 0.5 ? '#2c3442' : '#4a3f35';
+  const hair = {
+    bald: `<path d="M12 9 Q20 5 28 9" stroke="${L.hair}" stroke-width="2" fill="none"/>`,
+    long: `<path d="M10 14 Q10 2 20 2 Q30 2 30 14 L32 30 Q26 24 26 14 L14 14 Q14 24 8 30Z" fill="${L.hair}"/>`,
+    bun: `<circle cx="20" cy="2" r="4" fill="${L.hair}"/><path d="M11 12 Q11 3 20 3 Q29 3 29 12Z" fill="${L.hair}"/>`,
+    curly: `<g fill="${L.hair}"><circle cx="13" cy="7" r="5"/><circle cx="20" cy="4" r="5"/><circle cx="27" cy="7" r="5"/></g>`,
+    perm: `<g fill="${L.hair}"><circle cx="12" cy="9" r="4.5"/><circle cx="17" cy="4" r="4.5"/><circle cx="23" cy="4" r="4.5"/><circle cx="28" cy="9" r="4.5"/></g>`,
+    wrap: `<ellipse cx="20" cy="5" rx="11" ry="7" fill="${L.accent ?? '#d8a21f'}"/>`,
+    quiff: `<path d="M11 12 Q9 2 20 0 Q31 1 29 12Z" fill="${L.hair}"/>`,
+    ponytail: `<path d="M11 12 Q11 3 20 3 Q29 3 29 12Z" fill="${L.hair}"/><path d="M28 8 Q36 14 31 24" stroke="${L.hair}" stroke-width="4" fill="none" stroke-linecap="round"/>`,
+    short: `<path d="M11 12 Q11 3 20 3 Q29 3 29 12Z" fill="${L.hair}"/>`,
+  }[L.hairStyle];
+  const extra = L.accessory === 'phone' ? '<rect x="30" y="16" width="5" height="9" rx="1" fill="#111"/><circle cx="33" cy="18" r="1" fill="#ff3b30" class="pt-rec"/>'
+    : L.outfit === 'vest' ? '<path d="M11 28 L18 28 L17 52 L10 52Z M29 28 L22 28 L23 52 L30 52Z" fill="#c9e12a"/>'
+      : L.outfit === 'tie' ? '<path d="M19 28 L21 28 L22 42 L20 45 L18 42Z" fill="#8b1e1e"/>' : '';
+  return `<svg viewBox="0 0 40 92" class="qfig__svg" aria-hidden="true">
+    <ellipse cx="20" cy="90" rx="13" ry="2.5" fill="rgba(0,0,0,0.25)"/>
+    <rect x="12" y="54" width="7" height="34" rx="2" fill="${legs}"/><rect x="21" y="54" width="7" height="34" rx="2" fill="${legs}"/>
+    <path d="M8 56 Q7 30 20 26 Q33 30 32 56Z" fill="${L.shirt}"/>
+    <rect x="5" y="30" width="5" height="22" rx="2.5" fill="${L.shirt}"/><rect x="30" y="30" width="5" height="22" rx="2.5" fill="${L.shirt}"/>
+    <circle cx="7.5" cy="53" r="2.6" fill="${L.skin}"/><circle cx="32.5" cy="53" r="2.6" fill="${L.skin}"/>
+    <rect x="17" y="20" width="6" height="8" fill="${L.skin}"/>
+    <ellipse cx="20" cy="13" rx="9" ry="10" fill="${L.skin}"/>
+    ${hair}${extra}
+  </svg>`;
+}
+
+/** Garabato de firma: inicial y primer apellido del primer nombre propio que aparezca. */
+const scrawl = (v: string) => {
+  const m = v.match(/([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+) ([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)/);
+  return m ? `${m[1][0]}. ${m[2]}` : v;
+};
+
+/** Documento abierto: cada tipo tiene su propio diseño. */
+export function paperHTML(d: DocDef, owner?: Applicant): string {
+  const rot = (jitter(d.id, 1) - 0.5) * 3;
+  const style = `style="--rot:${rot.toFixed(2)}deg"`;
+  const isNIE = /^NIE/.test(d.title);
+  const isCopy = /fotocopia/i.test(d.title);
+
+  if (d.type === 'dni') {
+    const name = isNIE ? val(d, 'Titular') : `${val(d, 'Apellidos')}, ${val(d, 'Nombre')}`;
+    const num = val(d, isNIE ? 'NIE' : 'DNI');
+    const mrz = `${isNIE ? 'IR' : 'ID'}ESP${num.replace(/\W/g, '')}<<<<<<<<<<<<\n${name.replace(/[^A-ZÑ, ]/gi, '').toUpperCase().replace(/[ ,]+/g, '<')}<<<<<<<<<<`;
+    return `<div class="paper idcard ${isNIE ? 'idcard--nie' : ''} ${isCopy ? 'idcard--copy' : ''}" ${style}>
+      <div class="idcard__band">${isNIE ? 'PERMISO DE RESIDENCIA · ESPAÑA' : 'ESPAÑA · DOCUMENTO NACIONAL DE IDENTIDAD'}</div>
+      <div class="idcard__body">
+        ${photo(owner)}
+        <div class="idcard__fields">
+          <div class="idf"><small>${isNIE ? 'TITULAR' : 'APELLIDOS / NOMBRE'}</small><b>${esc(name)}</b></div>
+          <div class="idf"><small>${isNIE ? 'NIE' : 'DNI'}</small><b class="idnum">${esc(num)}</b></div>
+          ${val(d, 'Nacimiento') ? `<div class="idf"><small>NACIMIENTO</small><b>${esc(val(d, 'Nacimiento'))}</b></div>` : ''}
+          ${val(d, 'Domicilio') ? `<div class="idf"><small>DOMICILIO</small><b>${esc(val(d, 'Domicilio'))}</b></div>` : ''}
+        </div>
+        <div class="idcard__chip"></div><div class="idcard__holo"></div>
+      </div>
+      <pre class="idcard__mrz">${esc(mrz)}</pre>
+      ${isCopy ? `<div class="p-foot">${esc(d.footer ?? '')}</div>` : ''}
+    </div>`;
+  }
+
+  if (d.type === 'nomina') {
+    const amount = d.lines[d.lines.length - 1];
+    return `<div class="paper payslip" ${style}>
+      <div class="payslip__co"><b>${esc(d.title.split('·').slice(1).join('·').trim() || d.title)}</b><small>CIF B-${Math.floor(jitter(d.id, 2) * 9e7 + 1e7)} · ${esc(d.title.split('·')[0].trim())}</small></div>
+      <table class="payslip__t">${d.lines.slice(0, -1).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}
+        <tr class="dim"><td>Devengos / Deducciones</td><td>· · ·</td></tr></table>
+      <div class="payslip__net"><span>${esc(amount[0])}</span><b>${esc(amount[1])}</b></div>
+      ${foot(d)}
+    </div>`;
+  }
+
+  if (d.type === 'padron' || d.type === 'mojado') {
+    return `<div class="paper cert ${d.type === 'mojado' ? 'cert--wet' : ''}" ${style}>
+      <div class="cert__head">${SHIELD}<div><b>AYUNTAMIENTO</b><small>Secretaría · Padrón Municipal de Habitantes</small></div></div>
+      <div class="cert__title">${esc(d.title.toUpperCase())}</div>
+      <p class="cert__lead">D./Dña. Secretario/a del Ayuntamiento CERTIFICA que, según los datos del Padrón:</p>
+      ${rows(d)}
+      ${foot(d)}
+      <div class="p-seal">AYTO.</div>
+      ${d.type === 'mojado' ? '<div class="wet-blot"></div><div class="wet-blot wet-blot--2"></div>' : ''}
+    </div>`;
+  }
+
+  if (d.type === 'desahucio') {
+    const court = /burofax/i.test(d.title);
+    return `<div class="paper court ${court ? 'court--burofax' : ''}" ${style}>
+      <div class="court__head">${court ? '<b>BUROFAX</b><small>Correos · Certificado con acuse de recibo</small>' : `${SHIELD}<div><b>ADMINISTRACIÓN DE JUSTICIA</b><small>${esc(d.title)}</small></div>`}</div>
+      ${court ? `<div class="court__sub">${esc(d.title.split('·')[1] ?? '')}</div>` : ''}
+      ${rows(d)}
+      ${foot(d)}
+      <div class="court__stamp">${court ? 'URGENTE' : 'LANZAMIENTO'}</div>
+    </div>`;
+  }
+
+  if (d.type === 'resguardo') {
+    return `<div class="paper ticket" ${style}>
+      <div class="ticket__head">*** OFICINA DE ATENCIÓN ***<br>${esc(d.title.split('·')[1]?.trim() ?? d.title)}</div>
+      <div class="ticket__sep">--------------------------------</div>
+      ${d.lines.map(([k, v]) => `<div class="ticket__row"><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join('')}
+      <div class="ticket__sep">--------------------------------</div>
+      ${BARCODE(d.id)}
+      <div class="ticket__foot">${esc(d.footer ?? '')}</div>
+    </div>`;
+  }
+
+  if (d.type === 'ficha') {
+    return `<div class="paper indexcard" ${style}><div class="indexcard__hole"></div><div class="indexcard__title">${esc(d.title)}</div>${rows(d)}${foot(d)}</div>`;
+  }
+
+  if (d.type === 'familia') {
+    return `<div class="paper booklet" ${style}><div class="booklet__orn">❦ LIBRO DE FAMILIA ❦</div><div class="booklet__title">${esc(d.title.split('·')[1]?.trim() ?? d.title)}</div>${rows(d)}${foot(d)}</div>`;
+  }
+
+  if (d.type === 'carta') {
+    return `<div class="paper letter" ${style}>
+      <div class="letter__head"><span class="letter__logo">AV</span><div><b>Asociación Vecinal «El Progreso»</b><small>Fundada en 1987 · «Por un barrio de los de siempre»</small></div></div>
+      <div class="letter__title">${esc(d.title)}</div>
+      ${d.lines.map(([k, v]) => (k === 'Firma' ? `<div class="letter__sign">${esc(v)}<span class="scrawl">~${esc(scrawl(v))}~</span></div>` : `<p>${esc(v)}</p>`)).join('')}
+      ${foot(d)}
+    </div>`;
+  }
+
+  if (d.type === 'aviso') {
+    return `<div class="paper printout" ${style}><div class="printout__holes"></div><div class="printout__body"><div class="printout__title">${esc(d.title)}</div>${rows(d)}${foot(d)}</div><div class="printout__holes printout__holes--r"></div></div>`;
+  }
+
+  if (d.type === 'nota') {
+    return `<div class="paper postit" ${style}><div class="postit__title">${esc(d.title.replace('Nota · ', ''))}</div>${d.lines.map(([, v]) => `<p>${esc(v)}</p>`).join('')}${foot(d)}</div>`;
+  }
+
+  // registro, listado
+  return `<div class="paper typed" ${style}>
+    <div class="typed__head">${SHIELD}<div><b>AYUNTAMIENTO · SERVICIOS SOCIALES</b><small>Documento interno · No sacar de la ventanilla</small></div></div>
+    <div class="typed__title">${esc(d.title)}</div>
+    <table class="typed__t">${d.lines.map(([k, v], i) => `<tr class="${i === 0 && d.type === 'listado' ? 'th' : ''}"><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>
+    ${foot(d)}
+    ${d.type === 'listado' ? '<div class="p-seal p-seal--violet">CONCEJALÍA</div>' : ''}
+  </div>`;
+}
+
+/** Documento cerrado (recién entregado): tarjeta, hoja doblada o tique. */
+export function closedHTML(d: DocDef, owner?: Applicant): string {
+  const rot = (jitter(d.id, 5) - 0.5) * 16;
+  if (d.type === 'dni') {
+    return `<div class="closed closed--card ${/^NIE/.test(d.title) ? 'closed--nie' : ''} ${/fotocopia/i.test(d.title) ? 'closed--copy' : ''}" style="--rot:${rot.toFixed(1)}deg">${photo(owner)}<span>${/^NIE/.test(d.title) ? 'NIE' : 'DNI'}</span></div>`;
+  }
+  if (d.type === 'resguardo') return `<div class="closed closed--ticket" style="--rot:${rot.toFixed(1)}deg">${BARCODE(d.id)}<span>Resguardo</span></div>`;
+  if (d.type === 'nota') return `<div class="closed closed--postit" style="--rot:${rot.toFixed(1)}deg"><span>Nota</span></div>`;
+  return `<div class="closed closed--sheet closed--${d.type}" style="--rot:${rot.toFixed(1)}deg"><span>${DOC_ICON[d.type]} ${esc(d.title)}</span></div>`;
+}
+
+export const DOC_ICON: Record<DocDef['type'], string> = {
+  dni: '🪪', nomina: '💶', padron: '🏛', resguardo: '🧾', desahucio: '⚖', ficha: '🗂', familia: '📗',
+  carta: '✉', aviso: '⚠', registro: '📋', listado: '📜', nota: '📌', mojado: '💧',
+};
+
+/** Retrato plano tras el cristal de la ventanilla, con partes animables:
+ *  .pt-body (respira), .pt-head (balanceo), .pt-eyes (parpadeo), .pt-mouth (habla). */
+export function portraitSVG(a: Applicant): string {
+  const L = a.look;
+  const { skin, hair, shirt, hairStyle } = L;
+  const age = L.age ?? 0;
+  const accent = L.accent ?? '#b3261e';
+  // cada persona parpadea a su ritmo
+  const blink = 3.2 + jitter(a.id, 3) * 2.6, delay = jitter(a.id, 4) * 3;
+  const [rx, ry] = { oval: [42, 48], round: [45, 46], long: [38, 51], square: [44, 47] }[L.face ?? 'oval'];
+  const browC = L.browColor ?? (hairStyle === 'wrap' ? '#1b1410' : hair);
+  const shade = 'rgba(0,0,0,0.14)';
+
+  const hairBack = {
+    long: `<path d="M54 74 Q56 30 100 30 Q144 30 146 74 L152 156 Q138 126 136 84 L64 84 Q62 126 48 156Z" fill="${hair}"/>`,
+    ponytail: `<path d="M134 54 Q172 70 160 136 Q154 104 136 86Z" fill="${hair}"/>`,
+    wrap: `<ellipse cx="100" cy="40" rx="52" ry="32" fill="${accent}"/><ellipse cx="124" cy="16" rx="18" ry="11" fill="${accent}"/>`,
+  }[hairStyle as 'long' | 'ponytail' | 'wrap'] ?? '';
+
+  const curls = (cs: [number, number, number][]) => `<g fill="${hair}">${cs.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g>`;
+  const hairFront = {
+    short: `<path d="M58 70 Q60 34 100 32 Q140 34 142 70 Q132 52 100 50 Q68 52 58 70Z" fill="${hair}"/>`,
+    long: `<path d="M56 76 Q58 32 100 32 Q142 32 144 76 Q128 52 100 52 Q72 52 56 76Z" fill="${hair}"/>`,
+    bald: `<path d="M60 78 Q58 60 66 56 L64 82Z M140 78 Q142 60 134 56 L136 82Z" fill="${hair}"/><ellipse cx="88" cy="50" rx="12" ry="5" fill="rgba(255,255,255,0.22)"/>`,
+    bun: `<circle cx="100" cy="26" r="16" fill="${hair}"/><path d="M58 72 Q60 36 100 36 Q140 36 142 72 Q130 54 100 52 Q70 54 58 72Z" fill="${hair}"/>`,
+    curly: curls([60, 74, 88, 102, 116, 130, 142].map((x, i) => [x, 44 + (i % 2) * 6, 14] as [number, number, number]).concat([[56, 64, 11], [144, 64, 11]])),
+    ponytail: `<path d="M57 76 Q58 32 100 32 Q142 32 143 76 Q134 46 100 45 Q66 46 57 76Z" fill="${hair}"/><path d="M84 36 Q92 44 92 50" stroke="rgba(0,0,0,0.2)" stroke-width="2" fill="none"/>`,
+    quiff: `<path d="M58 72 Q54 40 78 28 Q100 10 134 24 Q150 34 142 72 Q136 48 108 46 Q76 48 58 72Z" fill="${hair}"/><path d="M84 26 Q106 16 128 26" stroke="rgba(255,255,255,0.25)" stroke-width="3" fill="none"/>`,
+    perm: curls([[60, 56, 11], [70, 42, 11], [84, 34, 11], [100, 31, 11], [116, 34, 11], [130, 42, 11], [140, 56, 11], [56, 70, 9], [144, 70, 9]]),
+    wrap: `<path d="M56 76 Q56 38 100 36 Q144 38 144 76 Q128 54 100 54 Q72 54 56 76Z" fill="${accent}"/><path d="M62 60 Q100 44 138 60 M66 50 Q100 36 134 50" stroke="rgba(255,255,255,0.45)" stroke-width="3" fill="none" stroke-dasharray="6 5"/>`,
+  }[hairStyle];
+
+  const browPath = {
+    flat: ['M77 80 Q84 76 92 79', 'M108 79 Q116 76 123 80'],
+    smug: ['M76 76 Q85 77 93 82', 'M107 82 Q115 77 124 76'],
+    worried: ['M77 81 Q85 79 92 75', 'M108 75 Q115 79 123 81'],
+  }[L.brows ?? 'flat'];
+
+  const wrinkles = (age >= 1 ? `<path d="M84 108 Q82 114 86 120 M116 108 Q118 114 114 120" stroke="${shade}" stroke-width="1.6" fill="none"/>` : '')
+    + (age >= 2 ? `<path d="M82 64 Q100 60 118 64 M86 70 Q100 67 114 70" stroke="${shade}" stroke-width="1.4" fill="none"/><path d="M72 90 l-5 -2 M72 94 l-5 1 M128 90 l5 -2 M128 94 l5 1" stroke="${shade}" stroke-width="1.2"/>` : '');
+  const bags = L.tired ? `<path d="M78 99 Q84 103 90 99 M110 99 Q116 103 122 99" stroke="rgba(80,40,60,0.3)" stroke-width="1.8" fill="none"/>` : '';
+
+  const beard = {
+    full: `<path d="M60 96 Q62 136 100 140 Q138 136 140 96 Q134 118 120 122 Q100 112 80 122 Q66 118 60 96Z" fill="${hair}"/>`,
+    stubble: `<path d="M62 100 Q66 134 100 138 Q134 134 138 100 Q130 122 100 124 Q70 122 62 100Z" fill="${hair}" opacity="0.28"/>`,
+    mustache: `<path d="M86 113 Q93 107 100 111 Q107 107 114 113 Q107 112 100 115 Q93 112 86 113Z" fill="${hair}"/>`,
+  }[L.beard as 'full'] ?? '';
+
+  const glasses = L.glasses === 'round'
+    ? `<g fill="rgba(255,255,255,0.14)" stroke="#2a2a2a" stroke-width="2.2"><circle cx="84" cy="92" r="10"/><circle cx="116" cy="92" r="10"/><path d="M94 91 Q100 87 106 91 M74 90 L60 86 M126 90 L140 86" fill="none"/></g>`
+    : L.glasses === 'square'
+      ? `<g fill="rgba(255,255,255,0.12)" stroke="#1d1d1d" stroke-width="2.6"><rect x="72" y="84" width="24" height="16" rx="3"/><rect x="104" y="84" width="24" height="16" rx="3"/><path d="M96 90 L104 90 M72 88 L60 85 M128 88 L140 85" fill="none"/></g>`
+      : '';
+  const earrings = L.earrings ? `<circle cx="57" cy="108" r="3" fill="#d4a62a"/><circle cx="143" cy="108" r="3" fill="#d4a62a"/>` : '';
+
+  const outfit = {
+    tee: `<path d="M84 146 Q100 160 116 146" stroke="rgba(0,0,0,0.22)" stroke-width="4" fill="none"/>`,
+    collar: `<path d="M86 143 L100 160 L90 168 L78 150Z M114 143 L100 160 L110 168 L122 150Z" fill="#f1efe6" stroke="rgba(0,0,0,0.12)"/>`,
+    tie: `<path d="M86 145 L100 182 L114 145Z" fill="#f4f4f0"/><path d="M96 150 L104 150 L107 186 L100 196 L93 186Z" fill="${accent}"/><rect x="95" y="146" width="10" height="7" rx="2" fill="${accent}"/><path d="M86 145 L100 182 L90 200 L66 162Z M114 145 L100 182 L110 200 L134 162Z" fill="rgba(0,0,0,0.22)"/>`,
+    hoodie: `<path d="M68 152 Q100 126 132 152 Q100 166 68 152Z" fill="rgba(0,0,0,0.25)"/><path d="M93 160 L91 184 M107 160 L109 184" stroke="#eee" stroke-width="2.5" stroke-linecap="round"/>`,
+    vest: `<path d="M38 200 Q40 160 84 147 L96 200Z M162 200 Q160 160 116 147 L104 200Z" fill="#c9e12a"/><path d="M48 180 L92 180 M108 180 L152 180" stroke="#e8ecef" stroke-width="6"/><path d="M48 180 L92 180 M108 180 L152 180" stroke="rgba(0,0,0,0.12)" stroke-width="1"/>`,
+    apron: `<path d="M78 160 L122 160 L128 200 L72 200Z" fill="#f3f1ea" stroke="rgba(0,0,0,0.12)"/><path d="M80 160 L88 145 M120 160 L112 145" stroke="#f3f1ea" stroke-width="4"/>`,
+    cardigan: `<path d="M88 145 L100 200 L112 145Z" fill="${L.accent ?? '#ebe4d2'}"/><path d="M88 145 L98 200 M112 145 L102 200" stroke="rgba(0,0,0,0.25)" stroke-width="2"/><circle cx="94" cy="170" r="2" fill="rgba(0,0,0,0.35)"/><circle cx="95.5" cy="184" r="2" fill="rgba(0,0,0,0.35)"/>`,
+    scrubs: `<path d="M86 146 L100 168 L114 146" stroke="rgba(0,0,0,0.25)" stroke-width="3" fill="none"/><rect x="118" y="172" width="18" height="14" rx="2" fill="rgba(0,0,0,0.1)"/><path d="M124 168 L124 176" stroke="#2a5aa8" stroke-width="2"/>`,
+  }[L.outfit ?? 'tee'];
+
+  const pearls = L.accessory === 'pearls'
+    ? `<g fill="#f7f3ea" stroke="rgba(0,0,0,0.15)" stroke-width="0.6">${Array.from({ length: 9 }, (_, i) => `<circle cx="${(84 + i * 4).toFixed(1)}" cy="${(146 + Math.sin((Math.PI * i) / 8) * 9).toFixed(1)}" r="2.4"/>`).join('')}</g>`
+    : '';
+  const pin = L.accessory === 'pin' ? `<rect x="122" y="164" width="12" height="9" fill="#b3261e"/><rect x="122" y="166.5" width="12" height="4" fill="#f1bf00"/>` : '';
+  const phones = L.accessory === 'headphones' ? `<path d="M74 152 Q100 172 126 152" stroke="#222" stroke-width="5" fill="none"/><ellipse cx="74" cy="152" rx="7" ry="9" fill="#333"/><ellipse cx="126" cy="152" rx="7" ry="9" fill="#333"/>` : '';
+  const phone = L.accessory === 'phone'
+    ? `<g class="pt-phone"><rect x="148" y="112" width="24" height="42" rx="4" fill="#1d1d1f"/><rect x="151" y="117" width="18" height="30" rx="2" fill="#3a6ea5"/><circle class="pt-rec" cx="164" cy="121" r="2.6" fill="#ff3b30"/><ellipse cx="160" cy="160" rx="12" ry="10" fill="${skin}"/><path d="M152 154 Q150 146 156 146" stroke="${skin}" stroke-width="6" stroke-linecap="round" fill="none"/></g>`
+    : '';
+  const cap = L.accessory === 'cap' ? `<path d="M58 68 Q58 28 100 28 Q142 28 142 68Z" fill="${accent}"/><path d="M58 66 Q100 56 162 70 Q122 76 58 72Z" fill="${accent}" stroke="rgba(0,0,0,0.2)"/>` : '';
+
+  return `<svg viewBox="0 0 200 200" class="portrait" aria-hidden="true" style="--blink:${blink.toFixed(2)}s;--blink-delay:${delay.toFixed(2)}s">
+    <ellipse cx="100" cy="198" rx="80" ry="8" fill="rgba(0,0,0,0.18)"/>
+    <g class="pt-body">
+      <path d="M26 200 Q30 148 100 144 Q170 148 174 200Z" fill="${shirt}"/>
+      <path d="M26 200 Q30 160 58 150 L54 200Z M174 200 Q170 160 142 150 L146 200Z" fill="rgba(0,0,0,0.12)"/>
+      <rect x="88" y="120" width="24" height="30" fill="${skin}"/>
+      <rect x="88" y="120" width="24" height="12" fill="rgba(0,0,0,0.16)"/>
+      ${outfit}${pearls}${pin}${phones}
+      <g class="pt-head">
+        ${hairBack}
+        <path d="M58 92 Q49 91 52 101 Q55 109 61 106 M142 92 Q151 91 148 101 Q145 109 139 106" fill="${skin}"/>
+        <path d="M55 96 Q57 100 59 101 M145 96 Q143 100 141 101" stroke="${shade}" stroke-width="1.6" fill="none"/>
+        <ellipse cx="100" cy="88" rx="${rx}" ry="${ry}" fill="${skin}"/>
+        <path d="M${100 + rx - 6} ${88 - ry * 0.5} Q${100 + rx + 2} 88 ${100 + rx - 8} ${88 + ry * 0.6}" stroke="rgba(0,0,0,0.07)" stroke-width="8" fill="none" stroke-linecap="round"/>
+        <circle cx="76" cy="106" r="8" fill="rgba(220,80,80,0.13)"/><circle cx="124" cy="106" r="8" fill="rgba(220,80,80,0.13)"/>
+        ${wrinkles}${bags}
+        ${hairFront}${cap}
+        <g class="pt-brows" fill="none" stroke="${browC}" stroke-width="3.6" stroke-linecap="round"><path class="pt-brow-l" d="${browPath[0]}"/><path class="pt-brow-r" d="${browPath[1]}"/></g>
+        <g class="pt-eyes">
+          <ellipse cx="84" cy="91" rx="5.4" ry="5.8" fill="#fff"/><ellipse cx="116" cy="91" rx="5.4" ry="5.8" fill="#fff"/>
+          <circle cx="85" cy="92" r="3.6" fill="${L.eyes ?? '#3b2a1f'}"/><circle cx="117" cy="92" r="3.6" fill="${L.eyes ?? '#3b2a1f'}"/>
+          <circle cx="85" cy="92" r="1.7" fill="#0d0d0d"/><circle cx="117" cy="92" r="1.7" fill="#0d0d0d"/>
+          <circle cx="86.3" cy="90.6" r="1" fill="#fff"/><circle cx="118.3" cy="90.6" r="1" fill="#fff"/>
+        </g>
+        <path d="M99 95 Q95 106 99 108 Q102 109 105 107" stroke="rgba(0,0,0,0.28)" stroke-width="2" fill="none" stroke-linecap="round"/>
+        ${beard}
+        <ellipse class="pt-mouth" cx="100" cy="118" rx="9" ry="2.4" fill="#6b2e24"/>
+        <path class="pt-smile" d="M89 115 Q100 126 111 115" stroke="#6b2e24" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <path class="pt-frown" d="M90 121 Q100 113 110 121" stroke="#6b2e24" stroke-width="3" fill="none" stroke-linecap="round"/>
+        ${glasses}${earrings}
+      </g>
+      ${phone}
+    </g>
+  </svg>`;
+}
