@@ -164,6 +164,58 @@ const ORIGINS: Origin[] = [
   },
 ];
 
+// ------------------------------------------------------------------ formas de hablar (muy de estereotipo)
+
+interface Speech { pre?: string[]; post?: string[]; swaps?: [RegExp, string][] }
+
+const ANDALUZ: Speech = {
+  pre: ['Illo, ', 'Ojú, ', 'Mi arma, ', 'Quillo, '],
+  post: [', ¿sabe usté?', ', quillo.', ', ¡qué fatiga!'],
+  swaps: [[/\bpara\b/g, 'pa'], [/\bnada\b/g, 'ná'], [/\btodo\b/g, 'to'], [/\bestá\b/g, 'ehtá'], [/\bestoy\b/g, 'ehtoy'], [/([aeiou])do\b/g, '$1o'], [/\busted\b/g, 'usté']],
+};
+const LATINO: Speech = { swaps: [[/\bdinero\b/g, 'plata'], [/\bcoche\b/g, 'carro'], [/\bpiso\b/g, 'apartamento'], [/\bvale\b/g, 'listo'], [/\bcurro\b/g, 'chamba'], [/\bvosotros\b/g, 'ustedes']] };
+const SPEECH: Record<string, Speech> = {
+  andaluz: ANDALUZ,
+  gitano: { ...ANDALUZ, pre: ['Primo, ', 'Ay, mi arma, ', 'Mire usté, primo, '], post: [', por mis muertos.', ', primo.', ', que Dios se lo pague.'] },
+  gallego: { pre: ['Carallo, ', 'Bueno, ho, '], post: [', ¿no?', ', ho.', ', depende.'] },
+  vasco: { pre: ['Aibá, ', 'Pues, '], post: [', pues.', ', ¿eh?', ', aibalaostia.'] },
+  colombia: { ...LATINO, pre: ['Ay, mi reina, ', 'Vea, ', 'Parce, ', 'Qué pena con usted, pero '], post: [', ¿sí o qué?', ', parce.', ', ¿me entiende?'] },
+  venezuela: { ...LATINO, pre: ['Mira, pana, ', 'Chamo, ', 'Epa, '], post: [', qué vaina.', ', ¿sabes?', ', chamo.'] },
+  ecuador: { ...LATINO, swaps: [...LATINO.swaps!, [/\bmucho\b/g, 'full']], pre: ['Achachay, ', 've, ñaño, ', 'Ya, mi señor, '], post: [', pues.', ', ve.', ', ¿sí me entiende?'] },
+  marruecos: { pre: ['Wallah, ', 'Hermano, ', 'Mira, amigo, ', 'Escucha, jefe, '], post: [', hamdulillah.', ', inshallah.', ', wallah.', ', hermano.'] },
+  senegal: { pre: ['Bon, ', 'Mon frère, ', 'Ah, voilà, '], post: [', voilà.', ', c’est la vie.', ', inshallah.'] },
+  nigeria: { pre: ['My brother, ', 'Abeg, ', 'Oga, '], post: [', no wahala.', ', God dey.', ', my brother.'] },
+  rumania: { pre: ['Doamne, ', 'Da, da, ', 'Mira, '], post: [', bine.', ', ¿sí?', ', doamne.'] },
+  ucrania: { pre: ['Tak, ', 'Bozhe, ', 'Perdone, '], post: [', dyakuyu.', ', ¿sí?'] },
+  pakistan: { pre: ['Bhai, ', 'Mira, jefe, ', 'Amigo, '], post: [', inshallah.', ', bhai.', ', amigo.'] },
+  china: { pre: ['Hola, hola, ', 'Jefe, ', 'Perdone, perdone, '], post: [', vale, vale.', ', muy bien, muy bien.', ', jefe.'] },
+  guiri: { pre: ['Well, ', 'Sorry, ', 'Oh, '], post: [', innit?', ', lovely.', ', you know.'] },
+};
+
+/** Voz con acento: la de su idioma leyendo en castellano. */
+const ACCENT: Record<string, string[]> = {
+  colombia: ['es-CO', 'es-MX', 'es-US', 'es-419'], venezuela: ['es-VE', 'es-MX', 'es-US', 'es-419'], ecuador: ['es-EC', 'es-MX', 'es-US', 'es-419'],
+  marruecos: ['ar', 'fr-FR'], senegal: ['fr-FR', 'fr'], nigeria: ['en-NG', 'en-GB', 'en'], rumania: ['ro', 'it-IT'], ucrania: ['uk', 'ru', 'pl'],
+  pakistan: ['ur', 'hi', 'en-IN'], china: ['zh-CN', 'zh'], guiri: ['en-GB', 'en-US', 'en'],
+};
+
+/** Habla de cada sitio según dónde nació (los de Sevilla, de Vigo o de Bilbao, también). */
+function speechKey(o: Origin, place: string): string | undefined {
+  if (o.key === 'spain') return /Sevilla|Huelva|Jaén|Granada|Jerez|Badajoz/.test(place) ? 'andaluz' : /Vigo|Lugo/.test(place) ? 'gallego' : /Bilbao/.test(place) ? 'vasco' : undefined;
+  return SPEECH[o.key] ? o.key : undefined;
+}
+
+/** Pasa una frase por su forma de hablar: palabras de allí y alguna muletilla al principio o al final. */
+function accentize(r: Rng, key: string | undefined, text: string): string {
+  const sp = key ? SPEECH[key] : undefined;
+  if (!sp || !text) return text;
+  let t = text;
+  for (const [re, to] of sp.swaps ?? []) t = t.replace(re, to);
+  if (sp.pre && chance(r, 0.55)) t = pick(r, sp.pre) + t[0].toLowerCase() + t.slice(1);
+  if (sp.post && chance(r, 0.45)) t = t.replace(/[.!?…]*$/, '') + pick(r, sp.post);
+  return t;
+}
+
 /** Españoles que sueltan lo suyo mientras esperan. */
 const BIGOT = [
   '¡A los moros les dan pisos y a mí me dan número! — Y enseña su número, como prueba.',
@@ -461,7 +513,11 @@ export function generatePerson(r: Rng, id: string, opt: GenOptions): Appointment
   for (const d of docs) DOCS[d.id] = d;
 
   // lo que dice
-  const job1 = `${job.text}${job.pension ? '' : `. Gano ${shown} € al mes`}${minor ? `, y tengo ${pick(r, ['un crío', 'una niña', 'dos críos'])} en casa` : ''}.`;
+  // el oficio, en masculino o femenino según quién lo diga
+  const jobText = sex === 'F'
+    ? job.text.replace(/camarero/, 'camarera').replace(/teleoperador/, 'teleoperadora').replace(/jubilado/, 'jubilada')
+    : job.text.replace(/cajera/, 'cajero');
+  const job1 = `${jobText}${job.pension ? '' : `. Gano ${shown} € al mes`}${minor ? `, y tengo ${pick(r, ['un crío', 'una niña', 'dos críos'])} en casa` : ''}.`;
   const intro: string[] = [];
   intro.push(chance(r, 0.5) ? `Buenos días. ${job1}` : job1);
   const bigot = !arch && !foreign && o.key !== 'gitano' && chance(r, 0.38);
@@ -493,15 +549,20 @@ export function generatePerson(r: Rng, id: string, opt: GenOptions): Appointment
   qs.push({ id: 'origen', ask: foreign ? '¿Cuánto tiempo lleva en España?' : '¿Cuánto tiempo lleva en Valdemora?', answer: foreign ? `${int(r, 3, 22)} años. Mis hijos dicen «tío» y «mola». Ya no tengo vuelta atrás.` : pick(r, ['Toda la vida. Bueno, salvo dos años en Alemania, pero eso es distinto.', 'Desde que me casé. Me casé aquí, me divorcié aquí. Muy de aquí.']) });
   qs.push({ id: 'trabajo', ask: '¿Cuántas horas trabaja?', answer: pick(r, ['Las que me dejan. Unas cuarenta y cinco; en la nómina pone veinte.', 'Mañana y noche. Por la tarde vengo a ventanillas.', 'Pocas. Por eso estoy aquí.']) });
 
-  const applicant: Applicant = { id, name, household, address: addrId, look, voice: sex === 'F' ? 'f' : 'm', generated: true };
+  // cada uno habla como habla (las frases de los estereotipos ya vienen con su estilo)
+  const sk = speechKey(o, place);
+  const talk = (t: string) => accentize(r, sk, t);
+  for (let i = 0; i < intro.length; i++) if (!arch || i === 0) intro[i] = talk(intro[i]);
+  for (const q of qs) q.answer = talk(q.answer);
+  const applicant: Applicant = { id, name, household, address: addrId, look, voice: sex === 'F' ? 'f' : 'm', generated: true, accent: ACCENT[o.key] };
   APPLICANTS[id] = applicant;
 
   const variant: CaseVariant = {
     when: { kind: 'always' }, mode: 'application', intro, docs: docs.map((d) => d.id), questions: qs.slice(0, 2),
-    onStamp: arch ? { SI: pick(r, arch.si), NO: pick(r, arch.no), PROV: 'Gracias. Mañana le traigo el certificado, si me lo dan.' } : {
-      SI: bigot ? 'Ya era hora de que se lo dieran a uno de aquí.' : pick(r, ['Gracias. De verdad. No sabe lo que es esto.', 'Gracias. Voy a llamar a mi madre. Llora por todo, pero esta vez es por algo bueno.', 'Gracias. Hoy pago la luz.']),
-      NO: bigot ? 'Claro. A mí no. Seguro que al de detrás sí.' : pick(r, ['Ya. Lo de siempre.', 'Vale. Volveré mañana. Mañana será otro decreto.', 'Ni con papeles ni sin papeles. Ya no sé qué papel me falta.']),
-      PROV: 'Gracias. Mañana le traigo el certificado, si me lo dan.',
+    onStamp: arch ? { SI: pick(r, arch.si), NO: pick(r, arch.no), PROV: talk('Gracias. Mañana le traigo el certificado, si me lo dan.') } : {
+      SI: bigot ? 'Ya era hora de que se lo dieran a uno de aquí.' : talk(pick(r, ['Gracias. De verdad. No sabe lo que es esto.', 'Gracias. Voy a llamar a mi madre. Llora por todo, pero esta vez es por algo bueno.', 'Gracias. Hoy pago la luz.'])),
+      NO: bigot ? 'Claro. A mí no. Seguro que al de detrás sí.' : talk(pick(r, ['Ya. Lo de siempre.', 'Vale. Volveré mañana. Mañana será otro decreto.', 'Ni con papeles ni sin papeles. Ya no sé qué papel me falta.'])),
+      PROV: talk('Gracias. Mañana le traigo el certificado, si me lo dan.'),
     },
     gift: chance(r, 0.22) ? (() => { const k = pick(r, GIFTS); return { kind: k, label: `${GIFT_LABEL[k]} (de ${first})` }; })() : undefined,
   };

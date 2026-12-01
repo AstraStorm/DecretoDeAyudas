@@ -198,6 +198,8 @@ export interface Applicant {
   voice?: 'f' | 'm';
   /** Generado al azar (modo infinito y relleno de la cola). */
   generated?: boolean;
+  /** Idiomas de voz preferidos para el acento (la voz de ese idioma lee el castellano). */
+  accent?: string[];
 }
 
 export interface Appointment {

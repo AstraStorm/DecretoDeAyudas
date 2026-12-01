@@ -7,8 +7,8 @@ const KEY = 'decreto-de-manana.voices.v1';
 let enabled = (() => { try { return localStorage.getItem(KEY) !== 'off'; } catch { return true; } })();
 const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
 
-const FEMALE = /helena|laura|elvira|sabina|monica|mónica|paulina|lucia|lucía|dalia|elena|conchita|female|mujer|ximena|triana|irene|abril|esperanza/i;
-const MALE = /pablo|raul|raúl|alvaro|álvaro|jorge|diego|enrique|male|hombre|dario|darío|arnau|gonzalo|tomas|tomás/i;
+const FEMALE = /helena|laura|elvira|sabina|monica|mónica|paulina|lucia|lucía|dalia|elena|conchita|female|mujer|ximena|triana|irene|abril|esperanza|zira|hazel|susan|hortense|julie|denise|huihui|yaoyao|xiaoxiao|hoda|salma|zariyah|irina|ekaterina|svetlana|heera|kalpana|andreea|alina|polina|elsa|aria|libby|sonia|maisie/i;
+const MALE = /pablo|raul|raúl|alvaro|álvaro|jorge|diego|enrique|male|hombre|dario|darío|arnau|gonzalo|tomas|tomás|david|mark|george|ryan|thomas|paul|henri|claude|kangkang|yunyang|naayf|hamed|pavel|dmitry|ostap|ravi|prabhat|andrei|emil|guy|alfie/i;
 
 function spanishVoices(): SpeechSynthesisVoice[] {
   const all = synth?.getVoices() ?? [];
@@ -17,7 +17,20 @@ function spanishVoices(): SpeechSynthesisVoice[] {
   return [...es.filter((v) => /es-es/i.test(v.lang)), ...es.filter((v) => !/es-es/i.test(v.lang))];
 }
 
+/** Voz con acento: la de su idioma leyendo en castellano (si el sistema la tiene). */
+function accentVoice(a: Applicant): SpeechSynthesisVoice | undefined {
+  const all = synth?.getVoices() ?? [];
+  const want = a.voice === 'm' ? MALE : FEMALE;
+  for (const pref of a.accent ?? []) {
+    const vs = all.filter((v) => v.lang.toLowerCase().startsWith(pref.toLowerCase()));
+    if (vs.length) return vs.find((v) => want.test(v.name)) ?? vs[voicePitch(a.id) % vs.length];
+  }
+  return undefined;
+}
+
 function voiceFor(a: Applicant): SpeechSynthesisVoice | undefined {
+  const acc = accentVoice(a);
+  if (acc) return acc;
   const vs = spanishVoices();
   if (!vs.length) return undefined;
   const want = a.voice === 'm' ? MALE : FEMALE;
@@ -41,7 +54,7 @@ export const voices = {
     const u = new SpeechSynthesisUtterance(text.replace(/[«»]/g, ''));
     u.lang = 'es-ES';
     const v = voiceFor(a);
-    if (v) u.voice = v;
+    if (v) { u.voice = v; u.lang = v.lang; }
     const p = voicePitch(a.id);
     // tono 0.75–1.35 según la persona; las voces masculinas un poco más graves
     u.pitch = Math.min(1.6, Math.max(0.6, (p - 170) / 230 + (a.voice === 'm' ? 0.7 : 0.95)));

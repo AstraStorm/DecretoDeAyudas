@@ -417,7 +417,8 @@ export class DeskView {
     const vol = Math.max(0.08, 0.4 - x * 0.03);
     const who = (el: HTMLElement) => {
       const seed = el.querySelector('svg')?.outerHTML.length ?? x;
-      return { id: `q${seed}`, name: '', household: '', address: '', look: {} as never, voice: (seed % 2 ? 'm' : 'f') as 'm' | 'f' };
+      const accents = [undefined, undefined, ['es-MX', 'es-US'], ['ar', 'fr-FR'], ['fr-FR'], ['en-GB'], ['ro', 'it-IT'], ['zh-CN']];
+      return { id: `q${seed}`, name: '', household: '', address: '', look: {} as never, voice: (seed % 2 ? 'm' : 'f') as 'm' | 'f', accent: accents[seed % accents.length] };
     };
     const per = parts.length > 1 ? Math.max(1800, ms / parts.length + 600) : ms;
     parts.forEach((part, k) => setTimeout(() => {
