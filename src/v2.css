@@ -176,3 +176,40 @@
 .bribe-panel { flex-wrap: nowrap; align-items: center; }
 .bribe-panel b { width: auto; }
 .stampbox { width: 200px; }
+
+/* ------------------------------------------------------------ modo inspección */
+.inspect-btn { position: absolute; left: 10px; bottom: 10px; z-index: 40; border: 0; padding: 8px 14px; font: 700 13px var(--mono); background: #2f5d7a; color: #fff; box-shadow: 0 3px 0 #1b3a4f; border-radius: 4px; }
+.inspect-btn.on { background: #ffd23f; color: #222; box-shadow: 0 3px 0 #b08a12; animation: blinkwait 1.6s ease-in-out infinite; }
+.inspect-hint { position: absolute; left: 10px; right: 10px; bottom: 54px; z-index: 40; font: 12px var(--mono); background: rgba(255, 250, 225, 0.95); border: 1px solid #d9c27a; padding: 6px 10px; pointer-events: none; }
+.office.inspecting .desk::after, .office.inspecting .window__glass::before { content: ''; }
+.office.inspecting .surface { background: rgba(40, 70, 110, 0.12); }
+.office.inspecting [data-k] { outline: 2px dashed rgba(47, 93, 122, 0.75); outline-offset: 1px; cursor: help !important; border-radius: 2px; }
+.office.inspecting [data-k]:hover { outline-color: #ffd23f; background: rgba(255, 210, 63, 0.25); }
+.office.inspecting .doc { cursor: default; }
+.fld[data-block] { display: block; }
+.fld--sel { outline: 3px solid #ffd23f !important; background: rgba(255, 210, 63, 0.35) !important; }
+.fld--bad { outline: 3px solid #e0352a !important; background: rgba(224, 53, 42, 0.18) !important; animation: fld-pop 0.4s; }
+.fld--ok { outline: 3px solid #2f6b3a !important; animation: fld-pop 0.4s; }
+.fld--na { outline: 3px solid #999 !important; }
+@keyframes fld-pop { 50% { transform: scale(1.06); } }
+.calendar { font: 700 11px var(--mono); background: #fff; border: 1px solid #8f866c; padding: 3px 7px; margin-right: 4px; box-shadow: 1px 1px 0 rgba(0, 0, 0, 0.15); }
+.insp-line { position: fixed; height: 3px; z-index: 7700; pointer-events: none; transform-origin: 0 50%; background: #2f6b3a; border-radius: 2px; animation: insp-line 0.3s ease-out; }
+.insp-line.fld--bad { background: repeating-linear-gradient(90deg, #e0352a 0 8px, transparent 8px 12px); }
+.insp-line.fld--na { background: #999; }
+@keyframes insp-line { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.insp-tag { position: fixed; z-index: 7800; transform: translate(-50%, -100%); pointer-events: none; font: 700 12px var(--mono); padding: 5px 10px; background: #2f6b3a; color: #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35); max-width: 340px; white-space: normal; text-align: center; animation: bubble 3.6s ease-out both; }
+.insp-tag.fld--bad { background: #b3261e; font-size: 13px; }
+.insp-tag.fld--na { background: #555; }
+.say--alert { color: #b3261e !important; font-weight: 700; }
+.q-btn.q-hint { border-color: #e0352a; background: #ffeceb; animation: blinkwait 1.2s ease-in-out infinite; }
+
+/* ------------------------------------------------------------ tu casa */
+.family { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.fam { font: 12px var(--mono); padding: 4px 8px; border: 1px solid; background: #fff; }
+.fam--ok { border-color: #8fb58a; color: #2f6b3a; }
+.fam--warn { border-color: #d9a42a; color: #7a5200; background: #fff6d6; }
+.fam--bad { border-color: #e0352a; color: #b3261e; background: #ffeceb; animation: blinkwait 1.6s ease-in-out infinite; }
+.epilogue--over { border-left-color: var(--red); background: #ffeceb; font-size: 18px; }
+.insp-tag { animation: insp-fade 3.6s ease-out both; }
+@keyframes insp-fade { 0% { opacity: 0; } 6% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
+.inspect-hint { left: 236px; right: 10px; bottom: 10px; font-size: 11px; padding: 4px 8px; }

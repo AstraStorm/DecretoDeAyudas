@@ -164,6 +164,11 @@ export const sfx = {
     tone(1900, 0.03, { type: 'triangle', gain: 0.1 });
     noise(0.04, { filter: 'lowpass', freq: 900, gain: 0.2, delay: 0.02 });
   },
+  /** Discrepancia encontrada: doble pitido de alarma. */
+  alarm(): void {
+    tone(880, 0.09, { type: 'square', gain: 0.07 });
+    tone(660, 0.14, { type: 'square', gain: 0.07, delay: 0.11 });
+  },
   tick(): void {
     tone(2200, 0.012, { type: 'square', gain: 0.03 });
   },

@@ -63,7 +63,9 @@ export interface GameState {
   version: 2;
   seed: number;
   day: DayNum;
-  phase: 'morning' | 'desk' | 'audit' | 'home' | 'final';
+  phase: 'morning' | 'desk' | 'audit' | 'home' | 'final' | 'over';
+  /** Motivo del final de partida (madre ingresada, desahucio…). */
+  over?: string;
   queue: number;
   current?: Current;
   records: CaseRecord[];
@@ -409,12 +411,35 @@ export function finishHome(s: GameState, bought: string[]): boolean {
   if (spent(s.day, bought) > money) return false;
   s.home = s.home.filter((h) => h.day !== s.day);
   s.home.push({ day: s.day, bought: [...bought] });
-  if (s.day === CAMPAIGN_DAYS) s.phase = 'final';
+  const end = gameOverReason(s);
+  if (end) { s.phase = 'over'; s.over = end; }
+  else if (s.day === CAMPAIGN_DAYS) s.phase = 'final';
   else nextDay(s);
   s.queue = 0;
   s.current = undefined;
   save(s);
   return true;
+}
+
+// ------------------------------------------------------------------ tu casa
+
+export interface Household { mother: number; medsMissed: number; foodMissed: number; heatMissed: number; rentMissed: number }
+
+/** Cómo está tu casa tras las noches ya pagadas (o la de hoy, si `tonight` dice qué compras). */
+export function household(s: GameState, tonight?: string[]): Household {
+  const nights = s.home.filter((h) => h.day !== s.day || !tonight);
+  if (tonight) nights.push({ day: s.day, bought: tonight });
+  const missed = (id: string) => nights.filter((h) => expensesFor(h.day).some((e) => e.id === id) && !h.bought.includes(id)).length;
+  const h = { medsMissed: missed('medicinas'), foodMissed: missed('comida'), heatMissed: missed('calefaccion'), rentMissed: missed('alquiler') };
+  return { ...h, mother: Math.max(0, 3 - h.medsMissed - Math.floor(h.heatMissed / 2)) };
+}
+
+export function gameOverReason(s: GameState): string | null {
+  const h = household(s);
+  if (h.mother <= 0) return 'Tu madre ha pasado demasiadas noches sin medicinas y con la casa fría. Está ingresada en el comarcal. Pides días libres; Jefatura te los concede «sin sueldo y sin ventanilla». Tu sustituto empieza el lunes.';
+  if (h.rentMissed >= 2) return 'Tu casero ha ganado el juicio. Desahucio el día 12. El lunes pides cita en la ventanilla 4 con el aviso en la mano. Tu sustituto te pregunta desde cuándo estás empadronado.';
+  if (h.foodMissed >= 3) return 'Tres noches sin cenar. Te desmayas en la ventanilla delante de toda la cola. Un señor comenta: «seguro que es de fuera». Te despiden por «imagen».';
+  return null;
 }
 
 /** Pasa al día siguiente (también desde el informe final, para seguir en modo infinito). */

@@ -9,7 +9,7 @@ import { voices } from './ui/voice';
 import { DeskView } from './ui/desk';
 import { countUp } from './ui/juice';
 import { sfx } from './ui/sfx';
-import { auditScreen, finalScreen, homeScreen, menuOverlay, morningScreen, titleScreen } from './ui/screens';
+import { auditScreen, familyHTML, finalScreen, homeScreen, menuOverlay, morningScreen, overScreen, titleScreen } from './ui/screens';
 
 const app = document.getElementById('app')!;
 let state: GameState | null = load();
@@ -24,6 +24,7 @@ const later = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, 
 function continueLabel(s: GameState | null): string {
   if (!s) return '';
   if (s.phase === 'final') return '(informe final)';
+  if (s.phase === 'over') return '(partida terminada)';
   return `(día ${s.day} · ${DAYS[s.day].dateLabel.split(',')[0].toLowerCase()})`;
 }
 
@@ -55,6 +56,9 @@ function show(): void {
     app.innerHTML = homeScreen(s);
     updateHome();
     playHome();
+  } else if (s.phase === 'over') {
+    app.innerHTML = overScreen(s);
+    sfx.buzz();
   } else {
     app.innerHTML = finalScreen(s);
     app.querySelectorAll<HTMLElement>('.kpi b[data-count]').forEach((el, i) => countUp(el, Number(el.dataset.count), { delay: 650 + i * 200, suffix: el.dataset.suffix, tick: true }));
@@ -108,7 +112,7 @@ app.addEventListener('click', (e) => {
     case 'new': {
       // si hay partida guardada, pedir un segundo clic en vez de un diálogo del navegador
       const saved = load();
-      if (saved && saved.phase !== 'final' && !armedNew) {
+      if (saved && saved.phase !== 'final' && saved.phase !== 'over' && !armedNew) {
         armedNew = true;
         t.textContent = 'Pulse otra vez: se borrará la partida actual';
         setTimeout(() => { armedNew = false; if (t.isConnected) t.textContent = 'Nueva partida'; }, 3500);
@@ -165,6 +169,9 @@ function updateHome(): void {
     out.classList.toggle('neg', left < 0);
     if (!Number.isNaN(before) && before !== left) { out.classList.remove('bump'); void out.offsetWidth; out.classList.add('bump'); }
   }
+  // la casa se ve como quedaría si dejas de comprar algo
+  const fam = app.querySelector('[data-family]');
+  if (fam && state) fam.outerHTML = familyHTML(state, boxes.filter((b) => b.checked).map((b) => b.dataset.exp!));
   const btn = app.querySelector<HTMLButtonElement>('[data-act=sleep]');
   if (btn) btn.disabled = left < 0;
 }

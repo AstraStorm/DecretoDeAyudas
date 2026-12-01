@@ -2,7 +2,7 @@
 // decreto del día), auditoría diaria, casa e informe final.
 import { APPLICANTS, CAMPAIGN_DAYS, DAYS } from '../data/cases';
 import { ARTICLES, DECREES } from '../data/decrees';
-import { appointmentById, consequences, dayIncome, finalSavings, finesOfDay, isEndless, savingsAtNight, summary, type GameState } from '../engine/state';
+import { appointmentById, consequences, dayIncome, finalSavings, finesOfDay, household, isEndless, savingsAtNight, summary, type GameState } from '../engine/state';
 import { EPILOGUE, expensesFor } from '../data/story';
 import { artLabel } from '../engine/rules';
 import { esc, giftSVG, rich } from './paper';
@@ -138,6 +138,40 @@ export function menuOverlay(): string {
   </div></div>`;
 }
 
+/** Estado de tu casa: tu madre, la nevera, la calefacción y el casero. */
+export function familyHTML(s: GameState, tonight?: string[]): string {
+  const h = household(s, tonight);
+  const mom = ['🚑 Ingresada', '🤒 Muy enferma', '😷 Tose', '🙂 Bien'][h.mother];
+  return `<div class="family" data-family>
+    <span class="fam fam--${h.mother <= 1 ? 'bad' : h.mother === 2 ? 'warn' : 'ok'}" title="Sin medicinas (o con frío) empeora; si llega a 0, se acaba la partida">Tu madre: <b>${mom}</b></span>
+    <span class="fam fam--${h.foodMissed >= 2 ? 'bad' : h.foodMissed ? 'warn' : 'ok'}" title="Tres noches sin cenar y se acaba la partida">Noches sin cenar: <b>${h.foodMissed}/3</b></span>
+    <span class="fam fam--${h.heatMissed >= 2 ? 'bad' : h.heatMissed ? 'warn' : 'ok'}" title="Cada dos noches sin calefacción, tu madre empeora">Noches de frío: <b>${h.heatMissed}</b></span>
+    <span class="fam fam--${h.rentMissed ? 'bad' : 'ok'}" title="Dos alquileres sin pagar y te desahucian">Alquileres sin pagar: <b>${h.rentMissed}/2</b></span>
+  </div>`;
+}
+
+export function overScreen(s: GameState): string {
+  const sum = summary(s);
+  const ok = s.records.filter((r) => r.grade.result === 'ok').length;
+  return `
+    <div class="flicker" aria-hidden="true"></div>
+    <div class="screen final over">
+      <div class="report report--final">
+        <div class="report__head">FIN DE LA PARTIDA <span>Día ${s.day}</span></div>
+        <p class="epilogue epilogue--over">${esc(s.over ?? '')}</p>
+        <div class="kpis">
+          <div class="kpi" style="--i:0;--gap:0.2s"><b data-count="${s.day}">${s.day}</b><span>Días en la ventanilla</span></div>
+          <div class="kpi" style="--i:1;--gap:0.2s"><b data-count="${sum.cases}">${sum.cases}</b><span>Expedientes (${sum.cases ? Math.round((ok / sum.cases) * 100) : 0} % correctos)</span></div>
+          <div class="kpi" style="--i:2;--gap:0.2s"><b data-count="${sum.paid}" data-suffix=" €">${sum.paid} €</b><span>Ayudas pagadas</span></div>
+          <div class="kpi" style="--i:3;--gap:0.2s"><b data-count="${s.wall.length}">${s.wall.length}</b><span>Regalos en la pared</span></div>
+        </div>
+        ${s.wall.length ? `<div class="final__wall">${s.wall.map((w) => `<figure title="${esc(w.label)}">${giftSVG(w.kind)}</figure>`).join('')}</div>` : ''}
+        <button type="button" class="big-btn" data-act="new">Nueva partida</button>
+        <button type="button" class="big-btn big-btn--alt" data-act="title">Volver a la portada</button>
+      </div>
+    </div>`;
+}
+
 export function homeScreen(s: GameState): string {
   const inc = dayIncome(s, s.day);
   const money = savingsAtNight(s, s.day);
@@ -152,6 +186,7 @@ export function homeScreen(s: GameState): string {
       <div class="report report--home">
         <div class="report__head">CASA · NOCHE DEL DÍA ${s.day} <span>Piso de 38 m² · 3º sin ascensor</span></div>
         <p class="home__line">${esc(DAYS[s.day].homeLine)}</p>
+        ${familyHTML(s)}
         <table class="ledger">
           <tr style="--i:0;--gap:0.3s"><td>Ahorros</td><td>${prev} €</td></tr>
           ${inc.lines.map((l, i) => `<tr class="${l.amount < 0 ? 'neg' : l.label.startsWith('Sueldo') ? '' : 'bonus'}" style="--i:${i + 1};--gap:0.3s" data-amount="${l.amount}"><td>${esc(l.label)}</td><td>${l.amount > 0 ? '+' : ''}${l.amount} €</td></tr>`).join('')}

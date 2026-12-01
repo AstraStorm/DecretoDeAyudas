@@ -18,6 +18,22 @@ function jitter(id: string, k: number): number {
 
 const val = (d: DocDef, key: string) => d.lines.find(([k]) => k.toLowerCase().startsWith(key.toLowerCase()))?.[1] ?? '';
 
+/** Qué tipo de dato es cada etiqueta (para el modo inspección). */
+const FIELD_KIND: Record<string, string> = {
+  Persona: 'name', Titular: 'name', 'Demandado/a': 'name', 'Destinatario/a': 'name', 'Progenitor/a': 'name', 'DNI/NIE': 'num', Pensionista: 'name',
+};
+
+/** Envuelve un valor como campo inspeccionable. */
+export const fld = (kind: string, value: string, html: string, extra = '') => {
+  const tag = extra.includes('data-block') ? 'div' : 'span';
+  return `<${tag} class="fld" data-k="${kind}" data-v="${esc(value)}" ${extra}>${html}</${tag}>`;
+};
+
+/** Clave de una cara (para comparar la foto del documento con la persona). */
+export const lookKey = (l: Look) => [l.skin, l.hair, l.hairStyle, l.beard ?? '', l.glasses ?? '', l.face ?? ''].join('|');
+
+const isoOf = (dmy: string) => dmy.split('/').reverse().join('-');
+
 /** Filas etiqueta/valor con un poco de desalineado y tinta gastada. */
 function rows(d: DocDef, skip: string[] = []): string {
   return d.lines
@@ -26,7 +42,7 @@ function rows(d: DocDef, skip: string[] = []): string {
       const off = Math.round((jitter(d.id, i + 7) - 0.5) * 10);
       const ink = 0.72 + jitter(d.id, i + 20) * 0.28;
       return k
-        ? `<div class="p-row" style="margin-left:${off}px"><span class="p-k">${esc(k)}</span><span class="p-v" style="opacity:${ink.toFixed(2)}">${esc(v)}</span></div>`
+        ? `<div class="p-row" style="margin-left:${off}px"><span class="p-k">${esc(k)}</span><span class="p-v" style="opacity:${ink.toFixed(2)}">${FIELD_KIND[k] ? fld(FIELD_KIND[k], v, esc(v)) : esc(v)}</span></div>`
         : `<p class="p-txt" style="margin-left:${off}px;opacity:${ink.toFixed(2)}">${esc(v)}</p>`;
     })
     .join('');
@@ -111,13 +127,13 @@ export function paperHTML(d: DocDef, owner?: Applicant): string {
         ${guilloche(isNIE ? '#3f7a4a' : '#6a4a9a', d.id)}
         <div class="idcard__band"><span class="idcard__flag"></span><b>ESPAÑA</b><small>${isNIE ? 'PERMISO DE RESIDENCIA · RESIDENCIA Y TRABAJO' : 'DOCUMENTO NACIONAL DE IDENTIDAD'}</small></div>
         <div class="idcard__body">
-          ${photo(owner, d.photo)}
+          ${fld('photo', lookKey(d.photo ?? owner?.look ?? ({} as Look)), photo(owner, d.photo), 'data-block')}
           <div class="idcard__fields">
-            <div class="idf"><small>APELLIDOS</small><b>${esc(surname)}</b></div>
-            <div class="idf"><small>NOMBRE</small><b>${esc(first)}</b></div>
+            <div class="idf"><small>APELLIDOS</small><b>${fld('name', `${first} ${surname}`, esc(surname))}</b></div>
+            <div class="idf"><small>NOMBRE</small><b>${fld('name', `${first} ${surname}`, esc(first))}</b></div>
             <div class="idf idf--row"><span><small>SEXO</small><b>${esc(val(d, 'Sexo'))}</b></span><span><small>NACIONALIDAD</small><b class="idnat">${esc(nat)}</b></span></div>
-            <div class="idf idf--row"><span><small>NACIMIENTO</small><b>${esc(val(d, 'Nacimiento'))}</b></span><span><small>VALIDEZ</small><b class="idvalid">${esc(val(d, 'Validez'))}</b></span></div>
-            <div class="idf"><small>${isNIE ? 'NIE' : 'DNI'}</small><b class="idnum">${esc(num)}</b></div>
+            <div class="idf idf--row"><span><small>NACIMIENTO</small><b>${esc(val(d, 'Nacimiento'))}</b></span><span><small>VALIDEZ</small><b class="idvalid">${fld('valid', isoOf(val(d, 'Validez')), esc(val(d, 'Validez')))}</b></span></div>
+            <div class="idf"><small>${isNIE ? 'NIE' : 'DNI'}</small><b class="idnum">${fld('num', num, esc(num))}</b></div>
           </div>
           ${ghost}
           <div class="idcard__chip"></div><div class="idcard__holo"></div>
@@ -137,9 +153,9 @@ export function paperHTML(d: DocDef, owner?: Applicant): string {
     const amount = d.lines[d.lines.length - 1];
     return `<div class="paper payslip" ${style}>
       <div class="payslip__co"><b>${esc(d.title.split('·').slice(1).join('·').trim() || d.title)}</b><small>CIF B-${Math.floor(jitter(d.id, 2) * 9e7 + 1e7)} · ${esc(d.title.split('·')[0].trim())}</small></div>
-      <table class="payslip__t">${d.lines.slice(0, -1).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}
+      <table class="payslip__t">${d.lines.slice(0, -1).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${FIELD_KIND[k] ? fld(FIELD_KIND[k], v, esc(v)) : esc(v)}</td></tr>`).join('')}
         <tr class="dim"><td>Devengos / Deducciones</td><td>· · ·</td></tr></table>
-      <div class="payslip__net"><span>${esc(amount[0])}</span>${d.tell === 'tipex' ? `<b class="tipex"><i class="tipex__blob"></i><span class="tipex__hand">${esc(amount[1])}</span></b>` : `<b>${esc(amount[1])}</b>`}</div>
+      <div class="payslip__net"><span>${esc(amount[0])}</span>${fld('amount', d.tell === 'tipex' ? 'tipex' : 'ok', d.tell === 'tipex' ? `<b class="tipex"><i class="tipex__blob"></i><span class="tipex__hand">${esc(amount[1])}</span></b>` : `<b>${esc(amount[1])}</b>`)}</div>
       <div class="payslip__sign"><span>Sello de la empresa</span><i class="payslip__stamp">${esc((d.title.split('·')[1] ?? '').trim().split(' ').slice(0, 2).join(' ').toUpperCase())}</i></div>
       ${foot(d)}
     </div>`;
@@ -152,7 +168,7 @@ export function paperHTML(d: DocDef, owner?: Applicant): string {
       <p class="cert__lead">D./Dña. Secretario/a del Ayuntamiento CERTIFICA que, según los datos del Padrón:</p>
       ${rows(d)}
       ${foot(d)}
-      <div class="cert__sign"><small>Firma y sello:</small>${d.tell === 'sinsello' || d.type === 'mojado' ? '<span class="cert__empty"></span>' : '<span class="scrawl scrawl--sm">~Secretaría~</span><span class="p-seal">AYTO.<br>VALDEMORA</span>'}</div>
+      ${fld('seal', d.tell === 'sinsello' ? 'none' : d.type === 'mojado' ? 'wet' : 'ok', `<div class="cert__sign"><small>Firma y sello:</small>${d.tell === 'sinsello' || d.type === 'mojado' ? '<span class="cert__empty"></span>' : '<span class="scrawl scrawl--sm">~Secretaría~</span><span class="p-seal">AYTO.<br>VALDEMORA</span>'}</div>`, 'data-block')}
       ${d.type === 'mojado' ? '<div class="wet-blot"></div><div class="wet-blot wet-blot--2"></div>' : ''}
     </div>`;
   }

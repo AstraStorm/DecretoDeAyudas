@@ -8,7 +8,7 @@ import {
 } from '../engine/state';
 import { artLabel } from '../engine/rules';
 import { MISSING_DOC_TYPES, type Verdict } from '../engine/types';
-import { closedHTML, DOC_ICON, esc, giftSVG, paperHTML, portraitSVG, queueFigureSVG, rich } from './paper';
+import { closedHTML, DOC_ICON, esc, giftSVG, lookKey, paperHTML, portraitSVG, queueFigureSVG, rich } from './paper';
 import type { Look } from '../engine/types';
 import { voices } from './voice';
 import { inkBurst, shake, typewrite } from './juice';
@@ -76,6 +76,9 @@ export class DeskView {
   private justPrinted = '';
   /** Regalo nuevo para la pared (vuela desde la persona). */
   private newGift = false;
+  /** Modo inspección: se eligen dos datos para compararlos. */
+  private inspecting = false;
+  private picked: HTMLElement | null = null;
   private stampFlash = false;
   /** Animaciones que solo deben verse una vez. */
   private shownAppt = '';
@@ -120,7 +123,12 @@ export class DeskView {
     root.addEventListener('pointerdown', (e) => this.onPointerDown(e));
     root.addEventListener('pointermove', (e) => this.moveCursor(e));
     root.addEventListener('contextmenu', (e) => { if (this.holding) { e.preventDefault(); this.dropStamp(); } });
-    window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.holding && this.root.isConnected) this.dropStamp(); });
+    window.addEventListener('keydown', (e) => {
+      if (!this.root.isConnected) return;
+      if (e.key === 'Escape' && this.holding) this.dropStamp();
+      else if (e.key === 'Escape' && this.inspecting) this.toggleInspect();
+      if (e.code === 'Space' && !(e.target as HTMLElement).matches('input, select, textarea, button') && this.s.current) { e.preventDefault(); this.toggleInspect(); }
+    });
   }
 
   /** Arranca el tutorial (la primera vez, o desde el menú). */
@@ -163,7 +171,7 @@ export class DeskView {
         <button class="tb-btn" data-act="mute" type="button" title="Sonido (M)">${sfx.isMuted() ? '🔇' : '🔊'}</button>
         <button class="tb-btn" data-act="menu" type="button">Menú</button>
       </header>
-      <main class="office ${this.holding ? 'holding' : ''}">
+      <main class="office ${this.holding ? 'holding' : ''} ${this.inspecting ? 'inspecting' : ''}">
         ${this.queueHTML(entering)}
         <section class="counter">
           <div class="wall" aria-label="Pared de la garita">
@@ -175,7 +183,7 @@ export class DeskView {
               <div class="window__sign">VENTANILLA 4</div>
             </div>
             <div class="window__glass">
-              ${applicant ? `<div class="person ${entering ? 'enter' : ''} ${cur?.stamped ? `mood-${cur.stamped}` : ''}" data-person>${portraitSVG(applicant)}</div>` : '<div class="window__empty">— Cerrado al público —<br><small>Pulse «Siguiente»</small></div>'}
+              ${applicant ? `<div class="person ${entering ? 'enter' : ''} ${cur?.stamped ? `mood-${cur.stamped}` : ''}" data-person data-k="photo" data-v="${esc(lookKey(applicant.look))}">${portraitSVG(applicant)}</div>` : '<div class="window__empty">— Cerrado al público —<br><small>Pulse «Siguiente»</small></div>'}
               <div class="window__grille" aria-hidden="true"></div>
             </div>
             <div class="window__sill"><span class="window__slot" aria-hidden="true"><i>DOCUMENTOS ↓</i></span>${applicant ? `<span class="window__name">${esc(applicant.name)}</span>` : ''}</div>
@@ -198,11 +206,14 @@ export class DeskView {
         <section class="desk" aria-label="Mesa">
           <div class="tray">
             <div class="tray__label">BANDEJA</div>
+            <span class="calendar" data-k="date" data-v="${day.date}" title="Fecha de hoy">📅 ${day.date.split('-').reverse().join('/')}</span>
             ${cur ? this.delivered().map((id) => this.trayItem(id)).join('') : ''}
             ${cur && this.delivered().length < cur.docs.length ? '<span class="tray__wait">entregando papeles…</span>' : ''}
             ${day.deskDocs.length ? `<span class="tray__sep">mesa:</span>${day.deskDocs.map((id) => this.trayItem(id)).join('')}` : ''}
           </div>
           ${this.printerHTML()}
+          ${cur ? `<button type="button" class="inspect-btn ${this.inspecting ? 'on' : ''}" data-act="inspect" title="Comparar datos de los papeles (barra espaciadora)">🔍 ${this.inspecting ? 'Inspeccionando… (Esc)' : 'Inspeccionar'}</button>` : ''}
+          ${this.inspecting ? '<div class="inspect-hint">Pulse dos datos para compararlos: números, nombres, la foto con la cara de la persona, la validez con el calendario. El típex y los sellos, con uno basta.</div>' : ''}
           <div class="surface">
             ${Object.keys(cur?.open ?? {}).map((id) => this.docHTML(id)).join('')}
             ${!cur ? '<div class="surface__hint">Mesa vacía. Huele a café de máquina.</div>' : ''}
@@ -685,6 +696,10 @@ export class DeskView {
         return;
       }
     }
+    if (this.inspecting) {
+      const f = (e.target as HTMLElement).closest<HTMLElement>('[data-k]');
+      if (f && !(e.target as HTMLElement).closest('[data-act]')) { this.inspectPick(f); return; }
+    }
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
     if (!t) {
       const doc = (e.target as HTMLElement).closest<HTMLElement>('.doc');
@@ -696,6 +711,7 @@ export class DeskView {
       case 'menu': sfx.click(); return this.onMenu();
       case 'mute': if (!sfx.toggleMute()) { sfx.click(); sfx.startHum(); } break;
       case 'voices': voices.toggle(); sfx.click(); break;
+      case 'inspect': return this.toggleInspect();
       case 'page': {
         const n = this.bookPages(this.bookTab).length;
         const to = id === 'prev' ? this.bookPage - 1 : id === 'next' ? this.bookPage + 1 : Number(id);
@@ -730,6 +746,86 @@ export class DeskView {
       default: return;
     }
     this.render();
+  }
+
+  // ------------------------------------------------------------ inspección
+
+  private toggleInspect(): void {
+    if (!this.s.current || this.holding) return;
+    this.inspecting = !this.inspecting;
+    this.picked = null;
+    sfx.click();
+    this.render();
+  }
+
+  /** Elige un dato; con el segundo se comparan. El típex y los sellos se ven con uno solo. */
+  private inspectPick(f: HTMLElement): void {
+    const k = f.dataset.k!, v = f.dataset.v ?? '';
+    if (k === 'amount' || k === 'seal') {
+      const bad = v === 'tipex' ? 'Importe corregido con típex: la cantidad está manipulada.' : v === 'none' ? 'Certificado sin firma ni sello del Ayuntamiento: no es oficial.' : v === 'wet' ? 'Papel ilegible: no acredita nada.' : '';
+      return this.inspectResult([f], bad || (k === 'amount' ? 'Importe sin correcciones.' : 'Firma y sello en regla.'), !!bad);
+    }
+    if (!this.picked || this.picked === f || !this.picked.isConnected) {
+      this.picked?.classList.remove('fld--sel');
+      this.picked = f;
+      f.classList.add('fld--sel');
+      sfx.tick();
+      return;
+    }
+    const a = this.picked, ka = a.dataset.k!, va = a.dataset.v ?? '';
+    a.classList.remove('fld--sel');
+    this.picked = null;
+    const pair = [ka, k].sort().join('+');
+    const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-zñ0-9 ]/g, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
+    const dmy = (iso: string) => iso.split('-').reverse().join('/');
+    let msg: string, bad = false;
+    if (pair === 'num+num') { bad = va.replace(/\W/g, '') !== v.replace(/\W/g, ''); msg = bad ? 'El número de documento no coincide.' : 'Los números coinciden.'; }
+    else if (pair === 'name+name') { bad = norm(va) !== norm(v); msg = bad ? 'Los nombres no coinciden.' : 'Los nombres coinciden.'; }
+    else if (pair === 'photo+photo') { bad = va !== v; msg = bad ? 'La foto no es de esta persona.' : 'La foto coincide con la persona.'; }
+    else if (pair === 'date+valid') {
+      const valid = ka === 'valid' ? va : v, today = ka === 'date' ? va : v;
+      bad = valid < today;
+      msg = bad ? `Documento caducado: validez ${dmy(valid)}, hoy es ${dmy(today)}.` : `Documento vigente hasta ${dmy(valid)}.`;
+    } else msg = 'Esos dos datos no se pueden comparar. Elija dos del mismo tipo (o la validez con el calendario).';
+    this.inspectResult([a, f], msg, bad, pair === 'date+valid' || pair.split('+')[0] === pair.split('+')[1]);
+  }
+
+  private inspectResult(els: HTMLElement[], msg: string, bad: boolean, comparable = true): void {
+    const cls = !comparable ? 'fld--na' : bad ? 'fld--bad' : 'fld--ok';
+    for (const el of els) { el.classList.remove('fld--ok', 'fld--bad', 'fld--na'); void el.offsetWidth; el.classList.add(cls); }
+    // línea entre los dos datos y etiqueta con el resultado
+    const r = els.map((el) => el.getBoundingClientRect());
+    const c = r.map((b) => ({ x: b.left + b.width / 2, y: b.top + b.height / 2 }));
+    if (c.length === 2) {
+      const line = document.createElement('div');
+      line.className = `insp-line ${cls}`;
+      const len = Math.hypot(c[1].x - c[0].x, c[1].y - c[0].y);
+      Object.assign(line.style, { left: `${c[0].x}px`, top: `${c[0].y}px`, width: `${len}px`, transform: `rotate(${Math.atan2(c[1].y - c[0].y, c[1].x - c[0].x)}rad)` });
+      document.body.append(line);
+      setTimeout(() => line.remove(), 2600);
+    }
+    const tag = document.createElement('div');
+    tag.className = `insp-tag ${cls}`;
+    tag.textContent = `${bad ? '⚠ DISCREPANCIA · ' : comparable ? '✓ ' : ''}${msg}`;
+    const mx = c.reduce((t, p) => t + p.x, 0) / c.length, my = Math.min(...r.map((b) => b.top));
+    Object.assign(tag.style, { left: `${mx}px`, top: `${Math.max(50, my - 12)}px` });
+    document.body.append(tag);
+    setTimeout(() => tag.remove(), bad ? 3600 : 2200);
+    if (bad) {
+      sfx.alarm();
+      const cur = this.s.current!;
+      const line = `🔍 Discrepancia: ${msg}`;
+      if (!cur.log.some((l) => l.text === line)) {
+        cur.log.push({ who: 'sys', text: line });
+        save(this.s);
+        const log = this.root.querySelector('.dialog');
+        log?.insertAdjacentHTML('beforeend', `<p class="say say--sys say--alert">${esc(line)}</p>`);
+        this.shownLines = cur.log.length;
+        if (log) log.scrollTop = log.scrollHeight;
+      }
+      // si hay pregunta para pedirle explicaciones, se ilumina
+      this.root.querySelector('.q-btn[data-id="papel"]:not(:disabled)')?.classList.add('q-hint');
+    } else sfx.tick();
   }
 
   /** El sobre desaparece hacia abajo (al bolsillo). */
@@ -780,6 +876,8 @@ export class DeskView {
     const person = this.root.querySelector<HTMLElement>('[data-person]');
     if (!person || !this.s.current || reducedMotion()) return go();
     this.leaving = true;
+    this.inspecting = false;
+    this.picked = null;
     voices.stop();
     sfx.click();
     sfx.steps(3, 0.14);
@@ -838,6 +936,7 @@ export class DeskView {
   /** Arrastrar papeles: se levantan, se inclinan según la velocidad y al soltarlos se asientan. */
   private onPointerDown(e: PointerEvent): void {
     if (this.holding) { this.cursor?.classList.add('press'); return; }
+    if (this.inspecting && (e.target as HTMLElement).closest('[data-k]')) return;
     const el = (e.target as HTMLElement).closest<HTMLElement>('.doc');
     if (!el || (e.target as HTMLElement).closest('button')) return;
     const id = el.dataset.doc!;
