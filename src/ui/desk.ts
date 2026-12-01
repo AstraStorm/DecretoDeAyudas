@@ -137,6 +137,7 @@ export class DeskView {
   private picked: HTMLElement | null = null;
   private stampFlash = false;
   private freshMark: string | null = null;
+  private freshExtra = false;
   /** Animaciones que solo deben verse una vez. */
   private shownAppt = '';
   private shownLines = 0;
@@ -404,7 +405,16 @@ export class DeskView {
       ? cur.bribe ? `<div class="bribe-done">${cur.bribe === 'kept' ? '💰 En su bolsillo' : '↩ Devuelto'}</div>`
       : `<div class="bribe-actions"><button type="button" class="bribe-btn bribe-btn--keep" data-act="bribe" data-id="kept">Quedármelo</button><button type="button" class="bribe-btn" data-act="bribe" data-id="returned">Devolverlo</button></div>`
       : '';
-    return `<div class="doc ${p.folded ? 'doc--folded' : ''} ${unread ? 'unread' : ''} ${anim} ${this.printing.has(id) ? 'printing' : ''}" data-doc="${id}" style="left:${p.x}px;top:${p.y}px;z-index:${p.z}" title="${p.folded ? 'Clic para abrir · arrastre para mover' : 'Arrastre para mover'}">${p.folded ? '' : `<button type="button" class="doc__close" data-act="close-doc" data-id="${id}" aria-label="Doblar" title="Doblar">×</button>`}${p.folded ? closedHTML(d, owner) : paperHTML(d, owner)}${this.markHTML(id, !!p.folded)}${bribe}</div>`;
+    return `<div class="doc ${p.folded ? 'doc--folded' : ''} ${unread ? 'unread' : ''} ${anim} ${this.printing.has(id) ? 'printing' : ''}" data-doc="${id}" style="left:${p.x}px;top:${p.y}px;z-index:${p.z}" title="${p.folded ? 'Clic para abrir · arrastre para mover' : 'Arrastre para mover'}">${p.folded ? '' : `<button type="button" class="doc__close" data-act="close-doc" data-id="${id}" aria-label="Doblar" title="Doblar">×</button>`}${p.folded ? closedHTML(d, owner) : paperHTML(d, owner)}${this.markHTML(id, !!p.folded)}${!p.folded && id === resolutionId(cur.appointment) ? this.extraStampsHTML('res') : ''}${bribe}</div>`;
+  }
+
+  /** Los sellos de más que ha ido estampando (el último cae con golpe). */
+  private extraStampsHTML(on: 'res' | 'file'): string {
+    const cur = this.s.current!;
+    const mode = appointmentById(cur.appointment).variants[cur.variant].mode;
+    const word = STAMP_TEXT[mode][cur.stamped!], ink = INK[cur.stamped!], date = DAYS[this.s.day].date.split('-').reverse().join('.');
+    const all = cur.extraStamps ?? [];
+    return all.map((m, k) => m.on !== on ? '' : `<div class="stamp-mark stamp-mark--${cur.stamped} stamp-mark--extra ${k === all.length - 1 && this.freshExtra ? 'slam' : ''}" style="left:${m.x}%;top:${m.y}%;--srot:${m.rot}deg">${stampMark(word, ink, date, `${cur.appointment}${k}`)}${specks(`${cur.appointment}${k}`)}</div>`).join('');
   }
 
   private markHTML(id: string, folded: boolean): string {
@@ -1115,7 +1125,7 @@ export class DeskView {
     const ctx = evaluationContext(s);
     const labels = VERDICT_LABEL[mode];
     const problems = cur.stamped ? [] : stampProblems(s);
-    const locked = problems.length > 0;
+    const locked = !cur.stamped && problems.length > 0;
     const justUnlocked = !locked && this.wasLocked && !cur.stamped;
     if (justUnlocked) setTimeout(() => sfx.unlock(), 60);
     this.wasLocked = locked;
@@ -1143,8 +1153,11 @@ export class DeskView {
             ${cur.verdict === 'PROV' && !cur.stamped ? `<div class="prov__sig ${signatureFree(s) ? '' : 'used'}">✒ ${signatureFree(s) ? 'Pago provisional: se gastará su única firma de hoy. Mañana tendrá que traer el padrón.' : 'Firma de hoy ya gastada.'}</div>` : ''}
           </div>
           <div class="stampbox">
-            ${cur.stamped
+            ${cur.stamped && cur.detained
               ? '<div class="stamp-stand"><div class="stamp-tool stamp-tool--rest"><div class="stamp-tool__handle"></div><div class="stamp-tool__base"></div></div></div><small class="stamp-hint">Sellado. Definitivo.</small>'
+              : cur.stamped
+              ? `<button type="button" class="stamp-stand ready ${this.holding ? 'empty' : ''}" data-act="pick-stamp" aria-label="${this.holding ? 'Devolver el sello' : 'Coger el sello'}">${this.holding ? '' : `<div class="stamp-tool" style="--ink:${INK[cur.stamped]}"><div class="stamp-tool__handle"></div><div class="stamp-tool__base"></div></div>`}</button>
+                 <small class="stamp-hint">${this.holding ? 'Selle la resolución impresa o la hoja, las veces que quiera · Esc para soltar' : 'Ya está resuelto. Coja el sello y estampe la resolución las veces que quiera.'}</small>`
               : `<button type="button" class="stamp-stand ${locked ? 'locked' : 'ready'} ${justUnlocked ? 'unlocked-now' : ''} ${this.holding ? 'empty' : ''}" data-act="pick-stamp" ${locked ? 'disabled' : ''} aria-label="${locked ? 'Sello bloqueado' : this.holding ? 'Devolver el sello' : 'Coger el sello'}">
                    ${this.holding ? '' : `<div class="stamp-tool" style="--ink:${INK[cur.verdict ?? 'NO']}"><div class="stamp-tool__handle"></div><div class="stamp-tool__base"></div></div>`}
                    ${locked ? '<span class="stamp-lock">🔒</span>' : ''}
@@ -1154,14 +1167,15 @@ export class DeskView {
                  ${locked ? `<ul class="problems">${problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}`}
           </div>
         </div>
-        ${mark}
+        ${mark}${cur.stamped ? this.extraStampsHTML('file') : ''}
       </div>`;
   }
 
   // ------------------------------------------------------------ sello
 
   private pickStamp(): void {
-    if (!this.s.current || this.s.current.stamped || stampProblems(this.s).length) return;
+    const c = this.s.current;
+    if (!c || c.detained || (!c.stamped && stampProblems(this.s).length)) return;
     this.holding = !this.holding;
     this.docStamp = null;
     if (this.holding) sfx.lift(); else sfx.tap();
@@ -1251,7 +1265,25 @@ export class DeskView {
     if (this.holding) {
       const file = (e.target as HTMLElement).closest<HTMLElement>('[data-file]');
       const onStand = (e.target as HTMLElement).closest('[data-act="pick-stamp"]');
-      if (file && !onStand) {
+      const cur = this.s.current;
+      if (cur?.stamped && !onStand) {
+        const res = (e.target as HTMLElement).closest<HTMLElement>(`.doc[data-doc="${resolutionId(cur.appointment)}"]`);
+        const target = res ?? (file && !(e.target as HTMLElement).closest('button, select') ? file : null);
+        if (target) {
+          const r = target.getBoundingClientRect();
+          (cur.extraStamps ??= []).push({ on: res ? 'res' : 'file', x: Math.round(((e.clientX - r.left) / r.width) * 1000) / 10, y: Math.round(((e.clientY - r.top) / r.height) * 1000) / 10, rot: Math.round(Math.random() * 40 - 20) });
+          if (cur.extraStamps.length > 60) cur.extraStamps.shift();
+          save(this.s);
+          sfx.stamp();
+          inkBurst(e.clientX, e.clientY, INK[cur.stamped]);
+          shake(this.root);
+          this.freshExtra = true;
+          this.render();
+          this.freshExtra = false;
+          return;
+        }
+      }
+      if (file && !onStand && !cur?.stamped) {
         this.stampAt(e, file);
         this.render();
         return;

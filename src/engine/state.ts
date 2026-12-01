@@ -70,6 +70,8 @@ export interface Current {
   reason?: string;
   /** Ya le ha escuchado su historia. */
   listened?: boolean;
+  /** Sellos de más, por gusto, en la resolución impresa o en la hoja del expediente. */
+  extraStamps?: { on: 'res' | 'file'; x: number; y: number; rot: number }[];
   /** Sellitos FALSO / VÁLIDO estampados en sus papeles (posición en % del papel). */
   marks?: Record<string, { v: DocMark; x: number; y: number; rot: number }>;
 }

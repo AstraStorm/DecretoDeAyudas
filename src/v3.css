@@ -206,3 +206,8 @@ body.bsod::before { content: ':( Su ventanilla se ha encontrado con un problema'
 .doc-mark.fresh { animation: v3-docmark 0.32s cubic-bezier(.2,1.6,.4,1); }
 .doc-mark--chip { left: auto; right: 4px; top: 4px; transform: rotate(-6deg); font-size: 10px; padding: 2px 5px; border-width: 2px; font-style: normal; }
 @keyframes v3-docmark { from { transform: translate(-50%, -50%) rotate(var(--srot)) scale(1.8); opacity: 0; } to { transform: translate(-50%, -50%) rotate(var(--srot)) scale(1); opacity: 0.82; } }
+.stamp-mark--extra { width: 180px; }
+/* los regalos de la pared se pueden mover aunque haya alguien: la persona deja pasar el ratón (salvo con la lupa) */
+.window__glass .person { pointer-events: none; }
+.office.inspecting .window__glass .person { pointer-events: auto; }
+.backwall:has(.gift--drag), .backwall:has(.gift:hover) { z-index: 6; }
