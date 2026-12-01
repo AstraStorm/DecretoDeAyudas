@@ -524,6 +524,7 @@ export class DeskView {
   /** Pasillo con la gente que espera turno; los que faltan hoy van delante. */
   private queueHTML(entering: boolean): string {
     const s = this.s;
+    const turn = s.queue + (s.current ? 1 : 0);
     const list = dayAppointments(s.day);
     const startedToday = !!s.current || s.records.some((r) => r.day === s.day);
     const ahead = list.slice(startedToday ? s.queue + 1 : 0);
@@ -539,6 +540,12 @@ export class DeskView {
     const leaving = entering && s.current ? `<div class="qfig qfig--in" style="--x:0">${queueFigureSVG(APPLICANTS[appointmentById(s.current.appointment).applicant].look, 'in')}</div>` : '';
     return `<section class="queue" aria-label="Cola">
       <div class="queue__wall"></div>
+      <i class="queue__lamp" style="left:22%"></i><i class="queue__lamp ${s.day % 2 ? 'queue__lamp--flicker' : ''}" style="left:64%"></i>
+      <div class="queue__poster" style="left:30%;--r:-3deg"><b>¿CITA?</b>Sin cita no se atiende.</div>
+      <div class="queue__poster queue__poster--blue" style="left:46%;--r:2deg"><b>${esc(DECREES[DAYS[s.day].decree]?.title.split(' ').slice(0, 2).join(' ') ?? 'AVISO')}</b>Nuevo decreto en vigor.</div>
+      <div class="queue__poster" style="left:78%;--r:-1deg"><b>🚭</b>Ni fumar ni llorar.</div>
+      <i class="queue__plant"></i><i class="queue__cooler"></i>
+      <b class="queue__ticket ${entering ? 'bump' : ''}">${String(turn % 100).padStart(2, '0')}</b>
       <div class="queue__door"><span>VENT. 4</span></div>
       <div class="queue__sign">ESPERE SU TURNO · NO SE ADMITEN QUEJAS</div>
       <div class="queue__clock" aria-hidden="true"><i></i><b></b></div>
@@ -1187,6 +1194,14 @@ export class DeskView {
   }
 
   private moveCursor(e: PointerEvent): void {
+    // la persona de la ventanilla le sigue con la mirada
+    const pe = this.root.querySelector<HTMLElement>('.window__glass .person');
+    if (pe) {
+      const r = pe.getBoundingClientRect();
+      const dx = (e.clientX - (r.left + r.width / 2)) / (r.width * 1.2), dy = (e.clientY - (r.top + r.height * 0.4)) / (r.height * 1.4);
+      pe.style.setProperty('--lx', `${(Math.max(-1, Math.min(1, dx)) * 1.8).toFixed(2)}px`);
+      pe.style.setProperty('--ly', `${(Math.max(-1, Math.min(1, dy)) * 1.6).toFixed(2)}px`);
+    }
     const vx = e.clientX - this.pointer.x;
     this.pointer = { x: e.clientX, y: e.clientY };
     // el sello se balancea según la velocidad, como si pesara

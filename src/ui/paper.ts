@@ -75,38 +75,99 @@ const SHIELD = `<svg viewBox="0 0 40 48" class="shield" aria-hidden="true"><path
 const BARCODE = (seed: string) => `<div class="barcode">${Array.from({ length: 34 }, (_, i) => `<i style="width:${1 + Math.floor(jitter(seed, i + 40) * 3)}px"></i>`).join('')}</div>`;
 
 /** Figura de cuerpo entero para la cola del pasillo (de espaldas a la luz, pequeña). */
+const QF_IDLES = ['watch', 'look', 'tap', 'scratch', 'sway', 'arms', 'look', 'tap'];
+
+/** Figura de la cola: cuerpo entero con cara, ropa, piernas y brazos que se mueven por separado. */
 export function queueFigureSVG(L: Look, seed: string): string {
-  const legs = jitter(seed, 9) > 0.5 ? '#2c3442' : '#4a3f35';
+  const j = (k: number) => jitter(seed, k);
+  const legs = ['#2c3442', '#4a3f35', '#3b4a5e', '#55504a', '#22262c'][Math.floor(j(9) * 5)];
+  const shoe = j(15) > 0.6 ? '#f2f2ea' : j(15) > 0.3 ? '#2a1d14' : '#111';
+  const dark = 'rgba(0,0,0,0.18)';
   const hair = {
     bald: `<path d="M12 9 Q20 5 28 9" stroke="${L.hair}" stroke-width="2" fill="none"/>`,
     long: `<path d="M10 14 Q10 2 20 2 Q30 2 30 14 L32 30 Q26 24 26 14 L14 14 Q14 24 8 30Z" fill="${L.hair}"/>`,
     bun: `<circle cx="20" cy="2" r="4" fill="${L.hair}"/><path d="M11 12 Q11 3 20 3 Q29 3 29 12Z" fill="${L.hair}"/>`,
-    curly: `<g fill="${L.hair}"><circle cx="13" cy="7" r="5"/><circle cx="20" cy="4" r="5"/><circle cx="27" cy="7" r="5"/></g>`,
+    curly: `<g fill="${L.hair}"><circle cx="12.5" cy="8" r="4.6"/><circle cx="20" cy="4" r="5.2"/><circle cx="27.5" cy="8" r="4.6"/><circle cx="16" cy="5" r="4"/><circle cx="24" cy="5" r="4"/></g>`,
     perm: `<g fill="${L.hair}"><circle cx="12" cy="9" r="4.5"/><circle cx="17" cy="4" r="4.5"/><circle cx="23" cy="4" r="4.5"/><circle cx="28" cy="9" r="4.5"/></g>`,
-    wrap: `<ellipse cx="20" cy="5" rx="11" ry="7" fill="${L.accent ?? '#d8a21f'}"/>`,
+    wrap: `<path d="M9.5 15 Q9 1 20 1 Q31 1 30.5 15 Q30 22 26 25 L26 12 L14 12 L14 25 Q10 22 9.5 15Z" fill="${L.accent ?? '#d8a21f'}"/>`,
     quiff: `<path d="M11 12 Q9 2 20 0 Q31 1 29 12Z" fill="${L.hair}"/>`,
-    ponytail: `<path d="M11 12 Q11 3 20 3 Q29 3 29 12Z" fill="${L.hair}"/><path d="M28 8 Q36 14 31 24" stroke="${L.hair}" stroke-width="4" fill="none" stroke-linecap="round"/>`,
+    ponytail: `<path d="M28 8 Q37 14 31 26" stroke="${L.hair}" stroke-width="4" fill="none" stroke-linecap="round" class="qf-tail"/><path d="M11 12 Q11 3 20 3 Q29 3 29 12Z" fill="${L.hair}"/>`,
     short: `<path d="M11 12 Q11 3 20 3 Q29 3 29 12Z" fill="${L.hair}"/>`,
     slick: `<path d="M11 12 Q11 2 21 2 Q29 3 29 12Z" fill="${L.hair}"/><path d="M14 6 Q20 3 27 6" stroke="rgba(255,255,255,0.5)" stroke-width="1" fill="none"/>`,
     dreads: `<path d="M11 12 Q11 3 20 3 Q29 3 29 12Z" fill="${L.hair}"/><path d="M11 10 L9 30 M14 11 L13 32 M27 11 L28 32 M29 10 L31 29" stroke="${L.hair}" stroke-width="2.6" stroke-linecap="round"/>`,
   }[L.hairStyle];
-  const extra = L.accessory === 'phone' ? '<rect x="30" y="16" width="5" height="9" rx="1" fill="#111"/><circle cx="33" cy="18" r="1" fill="#ff3b30" class="pt-rec"/>'
-    : L.outfit === 'vest' ? '<path d="M11 28 L18 28 L17 52 L10 52Z M29 28 L22 28 L23 52 L30 52Z" fill="#c9e12a"/>'
-      : L.outfit === 'tie' ? '<path d="M19 28 L21 28 L22 42 L20 45 L18 42Z" fill="#8b1e1e"/>' : '';
-  const v = jitter(seed, 13);
-  const prop = L.age === 2 || (v > 0.86) ? `<path d="M35 52 L37 89" stroke="#6a4a2a" stroke-width="2.2" stroke-linecap="round"/><path d="M33 52 Q35 49 37 52" stroke="#6a4a2a" stroke-width="2.2" fill="none"/>`
-    : v > 0.66 ? `<path d="M3 52 L3 64 L11 64 L11 52Z" fill="${jitter(seed, 14) > 0.5 ? '#e8e0cc' : '#b3261e'}" stroke="rgba(0,0,0,0.3)"/><path d="M5 52 Q7 46 9 52" stroke="rgba(0,0,0,0.4)" fill="none"/>`
-    : v > 0.56 ? `<rect x="30" y="46" width="9" height="16" rx="2" fill="#2f5d7a"/><path d="M34 46 L34 40" stroke="#2f5d7a" stroke-width="2"/>`
-    : '';
-  return `<svg viewBox="0 0 40 92" class="qfig__svg" aria-hidden="true">
-    <ellipse cx="20" cy="90" rx="13" ry="2.5" fill="rgba(0,0,0,0.25)"/>
-    <rect x="12" y="54" width="7" height="34" rx="2" fill="${legs}"/><rect x="21" y="54" width="7" height="34" rx="2" fill="${legs}"/>
-    <path d="M8 56 Q7 30 20 26 Q33 30 32 56Z" fill="${L.shirt}"/>
-    <rect x="5" y="30" width="5" height="22" rx="2.5" fill="${L.shirt}"/><rect x="30" y="30" width="5" height="22" rx="2.5" fill="${L.shirt}"/>
-    <circle cx="7.5" cy="53" r="2.6" fill="${L.skin}"/><circle cx="32.5" cy="53" r="2.6" fill="${L.skin}"/>
-    <rect x="17" y="20" width="6" height="8" fill="${L.skin}"/>
-    <ellipse cx="20" cy="13" rx="9" ry="10" fill="${L.skin}"/>
-    ${hair}${extra}${prop}
+  // la melena larga cae por detrás de la cara
+  const hairBack = L.hairStyle === 'long' ? `<path d="M10 14 Q8 26 9 30 L31 30 Q32 26 30 14Z" fill="${L.hair}"/>` : '';
+  const brow = L.browColor ?? L.hair;
+  const bw = L.brows === 'worried' ? ['M14 8.6 L18 7.6', 'M22 7.6 L26 8.6'] : L.brows === 'smug' ? ['M14 7.6 L18 8.2', 'M22 8.2 L26 7.2'] : ['M14 8 L18 8', 'M22 8 L26 8'];
+  const mouth = L.brows === 'worried' || L.tired ? 'M17.5 17.6 Q20 16.4 22.5 17.6' : j(16) > 0.5 ? 'M17.5 16.6 Q20 18.6 22.5 16.6' : 'M18 17 L22 17';
+  const blush = L.sunburn ? 0.6 : 0.18;
+  const beard = L.beard === 'full'
+    ? `<path d="M11.4 14 Q12 23.5 20 23.6 Q28 23.5 28.6 14 Q27 18.8 24 18.6 Q20 17.4 16 18.6 Q13 18.8 11.4 14Z" fill="${L.hair}"/><path d="M17.6 17.4 Q20 18.6 22.4 17.4" stroke="#6b2c22" stroke-width="0.9" fill="none"/>`
+    : L.beard === 'stubble' ? '<path d="M12 15 Q13 23 20 23.2 Q27 23 28 15 Q24 19.6 20 19.4 Q16 19.6 12 15Z" fill="rgba(40,30,25,0.22)"/>'
+      : L.beard === 'mustache' ? `<path d="M16.6 15.6 Q20 14.2 23.4 15.6 Q22 16.6 20 16 Q18 16.6 16.6 15.6Z" fill="${L.hair}"/>` : '';
+  const specs = L.glasses === 'sun'
+    ? '<g fill="#111"><rect x="13" y="9.4" width="6" height="3.6" rx="1.4"/><rect x="21" y="9.4" width="6" height="3.6" rx="1.4"/></g><path d="M19 10.4 L21 10.4" stroke="#111" stroke-width="0.8"/>'
+    : L.glasses ? `<g fill="none" stroke="#222" stroke-width="0.8">${L.glasses === 'round' ? '<circle cx="16" cy="11" r="2.6"/><circle cx="24" cy="11" r="2.6"/>' : '<rect x="13.2" y="9" width="5.6" height="4" rx="0.8"/><rect x="21.2" y="9" width="5.6" height="4" rx="0.8"/>'}<path d="M18.6 10.6 L21.4 10.6"/></g>` : '';
+  const face = `
+      <g class="qf-eyes"><ellipse cx="16" cy="11" rx="1.15" ry="1.35" fill="#1b1b1b"/><ellipse cx="24" cy="11" rx="1.15" ry="1.35" fill="#1b1b1b"/><circle cx="16.4" cy="10.5" r="0.4" fill="#fff"/><circle cx="24.4" cy="10.5" r="0.4" fill="#fff"/></g>
+      <path d="${bw[0]} ${bw[1]}" stroke="${brow}" stroke-width="1.1" stroke-linecap="round" fill="none"/>
+      <path d="M20 12 Q21.4 14.6 19.6 14.8" stroke="rgba(0,0,0,0.28)" stroke-width="0.8" fill="none" stroke-linecap="round"/>
+      ${L.tired || L.age === 2 ? '<path d="M14.6 12.9 Q16 13.6 17.4 12.9 M22.6 12.9 Q24 13.6 25.4 12.9" stroke="rgba(0,0,0,0.22)" stroke-width="0.6" fill="none"/>' : ''}
+      <path d="${mouth}" stroke="#6b2c22" stroke-width="1" stroke-linecap="round" fill="none" class="qf-mouth"/>
+      <circle cx="13.6" cy="14.6" r="1.6" fill="#e0756a" opacity="${blush}"/><circle cx="26.4" cy="14.6" r="1.6" fill="#e0756a" opacity="${blush}"/>
+      ${L.freckles ? '<g fill="#a0603a" opacity="0.6"><circle cx="14" cy="13.4" r="0.35"/><circle cx="15.4" cy="14.2" r="0.35"/><circle cx="25" cy="13.6" r="0.35"/><circle cx="26.2" cy="14.4" r="0.35"/></g>' : ''}
+      ${L.mole ? '<circle cx="24.6" cy="16.4" r="0.5" fill="#3a2418"/>' : ''}
+      ${beard}${specs}`;
+  const ring = L.hoops ? 1.8 : 0.8;
+  const ears = `<ellipse cx="11" cy="13" rx="1.6" ry="2.4" fill="${L.skin}"/><ellipse cx="29" cy="13" rx="1.6" ry="2.4" fill="${L.skin}"/>${L.earrings || L.hoops ? `<circle cx="11" cy="16.6" r="${ring}" fill="none" stroke="#d8b23a" stroke-width="0.7"/><circle cx="29" cy="16.6" r="${ring}" fill="none" stroke="#d8b23a" stroke-width="0.7"/>` : ''}`;
+  const hat = L.beanie ? `<path d="M10.5 11 Q10 0 20 0 Q30 0 29.5 11Z" fill="${L.accent ?? '#7a2f2f'}"/><rect x="10" y="8.6" width="20" height="3" rx="1.2" fill="${L.accent ?? '#7a2f2f'}" stroke="rgba(0,0,0,0.2)"/>`
+    : L.accessory === 'cap' ? `<path d="M11 9 Q11 1 20 1 Q29 1 29 9Z" fill="${L.accent ?? '#2f5d7a'}"/><path d="M20 8 Q30 7 34 9.6 L20 10Z" fill="${L.accent ?? '#2f5d7a'}" stroke="rgba(0,0,0,0.25)" stroke-width="0.5"/>`
+      : L.accessory === 'headphones' ? '<path d="M10 13 Q10 0 20 0 Q30 0 30 13" stroke="#222" stroke-width="1.8" fill="none"/><rect x="8" y="10" width="4" height="7" rx="2" fill="#222"/><rect x="28" y="10" width="4" height="7" rx="2" fill="#222"/>' : '';
+  // ropa: cuerpo con luz a un lado y sombra al otro, y el detalle de cada prenda
+  const o = L.outfit;
+  const torso = `<path d="M8 56 Q7 30 20 26 Q33 30 32 56Z" fill="${L.shirt}"/><path d="M8 56 Q7 30 14 28 Q12 42 13 56Z" fill="rgba(255,255,255,0.08)"/><path d="M32 56 Q33 32 27 28 Q29 42 28 56Z" fill="${dark}"/>`;
+  const buttons = '<g fill="rgba(0,0,0,0.3)"><circle cx="20" cy="38" r="0.6"/><circle cx="20" cy="44" r="0.6"/><circle cx="20" cy="50" r="0.6"/></g>';
+  const detail = o === 'tie' ? '<path d="M16 27 L20 31 L24 27" stroke="#f4f1e6" stroke-width="2" fill="none"/><path d="M19 30 L21 30 L22 44 L20 47 L18 44Z" fill="#8b1e1e"/>'
+    : o === 'collar' || o === 'polo' || o === 'pijo' ? `<path d="M15 27 L20 32 L18 34 Z M25 27 L20 32 L22 34Z" fill="${o === 'pijo' ? '#f4f1e6' : 'rgba(255,255,255,0.35)'}"/>${o !== 'polo' ? buttons : ''}`
+      : o === 'hoodie' ? '<path d="M13 28 Q20 36 27 28" stroke="rgba(0,0,0,0.3)" stroke-width="2.4" fill="none"/><path d="M18 33 L18 40 M22 33 L22 40" stroke="#f4f1e6" stroke-width="0.7"/><path d="M13 46 L27 46 L26 53 L14 53Z" fill="rgba(0,0,0,0.12)"/>'
+        : o === 'vest' ? '<path d="M11 28 L18 28 L17 56 L10 56Z M29 28 L22 28 L23 56 L30 56Z" fill="#c9e12a"/><path d="M10 44 L17 44 M23 44 L30 44" stroke="#eee" stroke-width="1.6"/>'
+          : o === 'apron' ? '<path d="M14 34 L26 34 L27 56 L13 56Z" fill="#f4f1e6" opacity="0.92"/><path d="M14 34 L11 27 M26 34 L29 27" stroke="#f4f1e6" stroke-width="1"/>'
+            : o === 'cardigan' ? '<path d="M20 30 L20 56" stroke="rgba(0,0,0,0.3)" stroke-width="1"/><g fill="#d9c27a"><circle cx="21.4" cy="36" r="0.7"/><circle cx="21.4" cy="42" r="0.7"/><circle cx="21.4" cy="48" r="0.7"/></g>'
+              : o === 'scrubs' ? '<path d="M15 27 L20 33 L25 27" stroke="rgba(0,0,0,0.25)" stroke-width="1" fill="none"/><rect x="23" y="36" width="5" height="4" fill="rgba(0,0,0,0.12)"/>'
+                : o === 'chandal' ? '<path d="M20 28 L20 56" stroke="#ddd" stroke-width="0.8"/><path d="M9 34 L9 54 M31 34 L31 54" stroke="#f4f1e6" stroke-width="1.2"/>'
+                  : o === 'patches' ? '<rect x="12" y="40" width="5" height="5" fill="rgba(0,0,0,0.18)" transform="rotate(-8 14 42)"/><rect x="23" y="34" width="4" height="4" fill="rgba(255,255,255,0.18)"/>'
+                    : '<path d="M16 27.4 Q20 30 24 27.4" stroke="rgba(0,0,0,0.25)" stroke-width="0.9" fill="none"/>';
+  const neckwear = L.accessory === 'pearls' ? '<path d="M15 28 Q20 33 25 28" stroke="#f4f1e6" stroke-width="1.6" stroke-dasharray="0.1 2" stroke-linecap="round" fill="none"/>'
+    : L.accessory === 'chain' ? '<path d="M15 28 Q20 34 25 28" stroke="#d8b23a" stroke-width="0.8" fill="none"/>'
+      : L.accessory === 'pin' ? '<circle cx="25" cy="34" r="1.2" fill="#c8102e" stroke="#ffc400" stroke-width="0.5"/>' : '';
+  const holdsPhone = L.accessory === 'phone';
+  const v = j(13);
+  const folder = v > 0.46 && v <= 0.56 ? '<rect x="1" y="44" width="9" height="12" rx="1" fill="#e9d89a" stroke="rgba(0,0,0,0.3)" stroke-width="0.6" transform="rotate(-6 5 50)"/>' : '';
+  const prop = L.age === 2 || v > 0.86 ? '<g class="qf-cane"><path d="M35 52 L37 89" stroke="#6a4a2a" stroke-width="2.2" stroke-linecap="round"/><path d="M33 52 Q35 49 37 52" stroke="#6a4a2a" stroke-width="2.2" fill="none"/></g>'
+    : v > 0.66 ? `<path d="M2 52 L2 66 L12 66 L12 52Z" fill="${j(14) > 0.5 ? '#e8e0cc' : '#b3261e'}" stroke="rgba(0,0,0,0.3)"/><path d="M4 52 Q7 45 10 52" stroke="rgba(0,0,0,0.4)" fill="none"/>`
+      : v > 0.56 ? '<g class="qf-case"><rect x="31" y="62" width="9" height="22" rx="2" fill="#2f5d7a"/><path d="M35.5 62 L35.5 52" stroke="#555" stroke-width="1.2"/><circle cx="33" cy="85" r="1.4" fill="#111"/><circle cx="38" cy="85" r="1.4" fill="#111"/></g>' : '';
+  const hand = holdsPhone
+    ? '<g class="qf-phone"><rect x="30.4" y="48" width="4.4" height="8" rx="0.9" fill="#111"/><rect x="31" y="49" width="3.2" height="5.6" fill="#7fb3d5" opacity="0.8"/></g>'
+    : '<rect x="30.6" y="47" width="3.8" height="2" rx="0.6" fill="#d8b23a" class="qf-watch" opacity="0.85"/>';
+  const idle = holdsPhone ? 'phone' : L.age === 2 ? 'sway' : QF_IDLES[Math.floor(j(17) * QF_IDLES.length)];
+  return `<svg viewBox="0 0 40 92" class="qfig__svg qf-idle--${idle}" style="--qd:${(j(18) * 6).toFixed(2)}s;--qb:${(3.4 + j(19) * 2.5).toFixed(2)}s" aria-hidden="true">
+    <ellipse cx="20" cy="90" rx="13" ry="2.5" fill="rgba(0,0,0,0.25)" class="qf-shadow"/>
+    <g class="qf-leg qf-leg--l"><rect x="12" y="54" width="7" height="33" rx="2" fill="${legs}"/><path d="M11 86 Q11 84 13 84 L19 84 L20 89 L11 89Z" fill="${shoe}"/></g>
+    <g class="qf-leg qf-leg--r"><rect x="21" y="54" width="7" height="33" rx="2" fill="${legs}"/><path d="M21 84 L27 84 Q29 84 29 86 L29 89 L20 89Z" fill="${shoe}"/></g>
+    <g class="qf-top">
+      ${hairBack}${torso}${detail}${neckwear}
+      <g class="qf-arm qf-arm--l"><rect x="5" y="30" width="5" height="22" rx="2.5" fill="${L.shirt}"/><rect x="5" y="30" width="5" height="22" rx="2.5" fill="${dark}" opacity="0.4"/><circle cx="7.5" cy="53" r="2.6" fill="${L.skin}"/>${folder}</g>
+      <g class="qf-arm qf-arm--r"><rect x="30" y="30" width="5" height="22" rx="2.5" fill="${L.shirt}"/><circle cx="32.5" cy="53" r="2.6" fill="${L.skin}"/>${hand}</g>
+      ${prop}
+      <g class="qf-head">
+        <rect x="17" y="20" width="6" height="8" fill="${L.skin}"/><rect x="17" y="24" width="6" height="4" fill="rgba(0,0,0,0.12)"/>
+        ${ears}
+        <ellipse cx="20" cy="13" rx="9" ry="10" fill="${L.skin}"/>
+        ${face}
+        ${hair}${hat}
+      </g>
+    </g>
   </svg>`;
 }
 
@@ -477,9 +538,11 @@ export function portraitSVG(a: Applicant): string {
         <g class="pt-brows" fill="none" stroke="${browC}" stroke-width="3.6" stroke-linecap="round"><path class="pt-brow-l" d="${browPath[0]}"/><path class="pt-brow-r" d="${browPath[1]}"/></g>
         <g class="pt-eyes">
           <ellipse cx="84" cy="91" rx="5.4" ry="5.8" fill="#fff"/><ellipse cx="116" cy="91" rx="5.4" ry="5.8" fill="#fff"/>
+          <g class="pt-iris">
           <circle cx="85" cy="92" r="3.6" fill="${L.eyes ?? '#3b2a1f'}"/><circle cx="117" cy="92" r="3.6" fill="${L.eyes ?? '#3b2a1f'}"/>
           <circle cx="85" cy="92" r="1.7" fill="#0d0d0d"/><circle cx="117" cy="92" r="1.7" fill="#0d0d0d"/>
           <circle cx="86.3" cy="90.6" r="1" fill="#fff"/><circle cx="118.3" cy="90.6" r="1" fill="#fff"/>
+          </g>
         </g>
         <path d="M99 95 Q95 106 99 108 Q102 109 105 107" stroke="rgba(0,0,0,0.28)" stroke-width="2" fill="none" stroke-linecap="round"/>
         ${beard}

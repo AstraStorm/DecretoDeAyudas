@@ -1,0 +1,94 @@
+/* Decreto de mañana — v4: la cola cobra vida (parpadeos, gestos de espera, piernas al andar) y el pasillo tiene ambiente. */
+
+/* ------------------------------------------------------------ partes que se mueven */
+.qfig__svg .qf-leg, .qfig__svg .qf-arm, .qfig__svg .qf-head, .qfig__svg .qf-eyes, .qfig__svg .qf-top, .qfig__svg .qf-tail { transform-box: fill-box; }
+.qfig__svg .qf-leg, .qfig__svg .qf-arm { transform-origin: 50% 4%; }
+.qfig__svg .qf-head { transform-origin: 50% 100%; }
+.qfig__svg .qf-top { transform-origin: 50% 100%; }
+.qfig__svg .qf-eyes { transform-origin: 50% 50%; animation: qf-blink var(--qb, 4s) var(--qd, 0s) infinite; }
+@keyframes qf-blink { 0%, 93%, 100% { transform: none; } 95% { transform: scaleY(0.1); } 97% { transform: none; } }
+.qfig__svg .qf-tail { transform-origin: 0 0; animation: qf-tail 2.8s var(--qd, 0s) ease-in-out infinite; }
+@keyframes qf-tail { 0%, 100% { transform: none; } 50% { transform: rotate(8deg); } }
+
+/* gestos mientras esperan (cada cual el suyo, a su ritmo) */
+.qf-idle--watch .qf-arm--r { animation: qf-watch 11s var(--qd) ease-in-out infinite; }
+.qf-idle--watch .qf-head { animation: qf-headdown 11s var(--qd) ease-in-out infinite; }
+@keyframes qf-watch { 0%, 58%, 86%, 100% { transform: none; } 64%, 80% { transform: rotate(118deg); } }
+@keyframes qf-headdown { 0%, 60%, 84%, 100% { transform: none; } 66%, 78% { transform: translateY(0.8px) rotate(6deg); } }
+
+.qf-idle--look .qf-head { animation: qf-look 9s var(--qd) ease-in-out infinite; }
+.qf-idle--look .qf-eyes { animation: qf-blink var(--qb, 4s) var(--qd, 0s) infinite, qf-eyeslook 9s var(--qd) ease-in-out infinite; }
+@keyframes qf-look { 0%, 40%, 70%, 100% { transform: none; } 46%, 64% { transform: translateX(-0.8px) rotate(-7deg); } }
+@keyframes qf-eyeslook { 0%, 40%, 70%, 100% { translate: 0 0; } 46%, 64% { translate: -0.9px 0; } }
+
+.qf-idle--tap .qf-leg--r { animation: qf-tap 6s var(--qd) infinite; }
+@keyframes qf-tap { 0%, 50%, 100% { transform: none; } 54%, 62%, 70%, 78% { transform: rotate(-7deg) translateY(-1px); } 58%, 66%, 74% { transform: none; } }
+
+.qf-idle--scratch .qf-arm--l { animation: qf-scratch 12s var(--qd) ease-in-out infinite; }
+@keyframes qf-scratch { 0%, 70%, 92%, 100% { transform: none; } 75%, 87% { transform: rotate(-158deg); } 79%, 83% { transform: rotate(-150deg); } }
+
+.qf-idle--sway .qf-top { animation: qf-sway 5s var(--qd) ease-in-out infinite; }
+@keyframes qf-sway { 0%, 100% { transform: rotate(-1.6deg); } 50% { transform: rotate(1.6deg); } }
+
+.qf-idle--arms .qf-arm--l { animation: qf-cross-l 14s var(--qd) ease-in-out infinite; }
+.qf-idle--arms .qf-arm--r { animation: qf-cross-r 14s var(--qd) ease-in-out infinite; }
+@keyframes qf-cross-l { 0%, 20%, 80%, 100% { transform: none; } 26%, 74% { transform: rotate(-62deg); } }
+@keyframes qf-cross-r { 0%, 20%, 80%, 100% { transform: none; } 26%, 74% { transform: rotate(66deg); } }
+
+.qf-idle--phone .qf-arm--r { transform: rotate(128deg); }
+.qf-idle--phone .qf-head { transform: translateY(0.8px) rotate(5deg); animation: qf-scroll 3s var(--qd) ease-in-out infinite; }
+@keyframes qf-scroll { 0%, 100% { transform: translateY(0.8px) rotate(5deg); } 50% { transform: translateY(1px) rotate(8deg); } }
+
+/* el siguiente se impacienta un poco más */
+.qfig--next .qf-head { animation: qf-look 4s ease-in-out infinite !important; }
+
+/* ------------------------------------------------------------ andar: piernas y brazos alternos */
+.qfig--out .qf-leg--l, .qfig--in .qf-leg--l, .qfig.step .qf-leg--l, .qarrest .qf-leg--l, .qchase .qf-leg--l, .qraid .qf-leg--l, .qfig.escorted .qf-leg--l { animation: qf-stride 0.36s ease-in-out infinite alternate !important; }
+.qfig--out .qf-leg--r, .qfig--in .qf-leg--r, .qfig.step .qf-leg--r, .qarrest .qf-leg--r, .qchase .qf-leg--r, .qraid .qf-leg--r, .qfig.escorted .qf-leg--r { animation: qf-stride 0.36s ease-in-out infinite alternate-reverse !important; }
+.qfig--out .qf-arm--l, .qfig--in .qf-arm--l, .qfig.step .qf-arm--l, .qchase .qf-arm--l, .qraid .qf-arm--l { animation: qf-swing 0.36s ease-in-out infinite alternate-reverse !important; }
+.qfig--out .qf-arm--r, .qfig--in .qf-arm--r, .qfig.step .qf-arm--r, .qchase .qf-arm--r, .qraid .qf-arm--r { animation: qf-swing 0.36s ease-in-out infinite alternate !important; }
+.qfig.step .qf-leg, .qfig.step .qf-arm { animation-iteration-count: 2 !important; }
+.qchase .qf-leg, .qchase .qf-arm, .qcop--run .qf-leg, .qcop--run .qf-arm { animation-duration: 0.2s !important; }
+@keyframes qf-stride { from { transform: rotate(-16deg); } to { transform: rotate(16deg); } }
+@keyframes qf-swing { from { transform: rotate(-22deg); } to { transform: rotate(22deg); } }
+/* quien se va con un NO, cabizbajo; con un SÍ, dando saltitos */
+.qfig--out-NO .qf-head { transform: translateY(1px) rotate(9deg); }
+.qfig--out-SI .qfig__svg { animation: qwalk 0.32s ease-in-out infinite alternate, qf-hop 0.64s ease-in-out infinite !important; }
+@keyframes qf-hop { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
+/* el detenido, con las manos atrás */
+.qcuffed .qf-arm--l { transform: rotate(18deg); }
+.qcuffed .qf-arm--r { transform: rotate(-18deg); }
+
+/* ------------------------------------------------------------ pasillo con ambiente */
+.queue__lamp { position: absolute; top: 0; width: 120px; height: 5px; background: #f4f6ea; border-radius: 0 0 3px 3px; box-shadow: 0 0 14px 4px rgba(255, 255, 230, 0.55); z-index: 1; pointer-events: none; }
+.queue__lamp::after { content: ''; position: absolute; left: -40px; right: -40px; top: 4px; height: 90px; background: radial-gradient(ellipse at 50% 0, rgba(255, 255, 220, 0.22), transparent 70%); }
+.queue__lamp--flicker { animation: q-flicker 7s infinite; }
+@keyframes q-flicker { 0%, 88%, 92%, 96%, 100% { opacity: 1; } 90%, 94% { opacity: 0.25; } }
+.queue__poster { position: absolute; top: 16px; z-index: 0; width: 44px; padding: 4px 3px; font: 700 6.5px/1.15 var(--mono); text-align: center; color: #222; background: #efe7cf; box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.3); transform: rotate(var(--r, -2deg)); pointer-events: none; }
+.queue__poster b { display: block; font-size: 8px; color: #b3261e; margin-bottom: 2px; }
+.queue__poster--blue { background: #dfe9f1; }
+.queue__poster--blue b { color: #2f5d7a; }
+.queue__poster::before { content: ''; position: absolute; left: 50%; top: -3px; width: 5px; height: 5px; border-radius: 50%; background: #b3261e; transform: translateX(-50%); }
+.queue__cooler { position: absolute; right: 70px; bottom: 34%; width: 22px; height: 46px; z-index: 0; pointer-events: none; background: linear-gradient(180deg, #a9d3ec 0 34%, #e8e8e0 34% 100%); border-radius: 6px 6px 2px 2px; box-shadow: inset -3px 0 0 rgba(0, 0, 0, 0.1), 1px 2px 3px rgba(0, 0, 0, 0.3); }
+.queue__cooler::after { content: ''; position: absolute; left: 4px; top: 18px; width: 4px; height: 4px; border-radius: 50%; background: rgba(255, 255, 255, 0.8); animation: q-bubble 5s ease-in infinite; }
+@keyframes q-bubble { 0% { transform: translateY(0); opacity: 0; } 10% { opacity: 1; } 40%, 100% { transform: translateY(-14px); opacity: 0; } }
+.queue__plant { position: absolute; left: 86px; bottom: 30%; width: 26px; height: 40px; z-index: 0; pointer-events: none; }
+.queue__plant::before { content: ''; position: absolute; left: 5px; bottom: 0; width: 16px; height: 12px; background: #8a5a3c; border-radius: 0 0 4px 4px; }
+.queue__plant::after { content: '🌿'; position: absolute; left: -1px; bottom: 8px; font-size: 26px; filter: saturate(0.6) brightness(0.85); transform-origin: 50% 100%; animation: q-plant 6s ease-in-out infinite; }
+@keyframes q-plant { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
+.queue__ticket { position: absolute; right: 160px; top: 8px; z-index: 1; font: 900 13px var(--mono); color: #ff4d3a; background: #111; padding: 2px 6px; border-radius: 3px; letter-spacing: 0.1em; text-shadow: 0 0 6px rgba(255, 77, 58, 0.8); box-shadow: 0 2px 3px rgba(0, 0, 0, 0.4); pointer-events: none; }
+.queue__ticket.bump { animation: q-ticket 0.6s ease-out; }
+@keyframes q-ticket { 0% { transform: scale(1.4); color: #fff; } 100% { transform: none; } }
+.queue::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 36%; z-index: 0; pointer-events: none; background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), transparent 60%); }
+
+@media (prefers-reduced-motion: reduce) {
+  .qfig__svg *, .queue__lamp--flicker, .queue__cooler::after, .queue__plant::after, .queue__ticket.bump { animation: none !important; }
+}
+
+.queue .qfig { z-index: 2; }
+.queue .qfig:has(.qbubble) { z-index: 6; }
+.queue .qfig--out { z-index: 7; }
+
+/* ------------------------------------------------------------ la persona de la ventanilla le sigue con los ojos */
+.person .pt-iris { transform: translate(var(--lx, 0), var(--ly, 0)); transition: transform 0.25s ease-out; }
+.person.crying .pt-iris, .person.micro-phone .pt-iris { transform: translate(0, 1.4px); }
