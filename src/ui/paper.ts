@@ -122,7 +122,7 @@ export function paperHTML(d: DocDef, owner?: Applicant): string {
     const surname = val(d, 'Apellidos'), first = val(d, 'Nombre');
     const num = val(d, isNIE ? 'NIE' : 'DNI') || val(d, 'DNI');
     const nat = val(d, 'Nacionalidad');
-    const mrz = `${isNIE ? 'IR' : 'ID'}ESP${num.replace(/\W/g, '')}<<<<<<<<<<\n${val(d, 'Nacimiento').split('/').reverse().join('').slice(2)}<${val(d, 'Validez').split('/').reverse().join('').slice(2)}${nat}<<<<<<<\n${surname.replace(/ /g, '<')}<<${first.replace(/ /g, '<')}<<<<<<<<`;
+    const mrz = `${isNIE ? 'IR' : 'ID'}ESP${num.replace(/\W/g, '')}<<<<<<<<<<\n${val(d, 'Nacimiento').split('/').reverse().join('').slice(2)}<${/\d/.test(val(d, 'Validez')) ? val(d, 'Validez').split('/').reverse().join('').slice(2) : '991231'}${nat}<<<<<<<\n${surname.replace(/ /g, '<')}<<${first.replace(/ /g, '<')}<<<<<<<<`;
     const ghost = owner ? `<div class="idcard__ghost">${portraitSVG(d.photo ? { ...owner, look: d.photo } : owner)}</div>` : '';
     return `<div class="paper idcard ${isNIE ? 'idcard--nie' : ''} ${isCopy ? 'idcard--copy' : ''}" ${style}>
       <div class="idcard__front">
@@ -134,7 +134,7 @@ export function paperHTML(d: DocDef, owner?: Applicant): string {
             <div class="idf"><small>APELLIDOS</small><b>${fld('name', `${first} ${surname}`, esc(surname))}</b></div>
             <div class="idf"><small>NOMBRE</small><b>${fld('name', `${first} ${surname}`, esc(first))}</b></div>
             <div class="idf idf--row"><span><small>SEXO</small><b>${esc(val(d, 'Sexo'))}</b></span><span><small>NACIONALIDAD</small><b class="idnat">${esc(nat)}</b></span></div>
-            <div class="idf idf--row"><span><small>NACIMIENTO</small><b>${esc(val(d, 'Nacimiento'))}</b></span><span><small>VALIDEZ</small><b class="idvalid">${fld('valid', isoOf(val(d, 'Validez')), esc(val(d, 'Validez')))}</b></span></div>
+            <div class="idf idf--row"><span><small>NACIMIENTO</small><b>${esc(val(d, 'Nacimiento'))}</b></span><span><small>VALIDEZ</small><b class="idvalid">${fld('valid', d.facts?.validUntil ?? isoOf(val(d, 'Validez')), esc(val(d, 'Validez')))}</b></span></div>
             <div class="idf"><small>${isNIE ? 'NIE' : 'DNI'}</small><b class="idnum">${fld('num', num, esc(num))}</b></div>
           </div>
           ${ghost}

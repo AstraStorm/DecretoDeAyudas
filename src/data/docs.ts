@@ -43,7 +43,7 @@ export function idCard(o: IdSpec): DocDef {
     lines: [
       ['Apellidos', o.surname.toUpperCase()], ['Nombre', o.name.toUpperCase()], ['Sexo', o.sex], ['Nacionalidad', o.nationality],
       ['Nacimiento', dmy(o.born)], ['Lugar de nacimiento', o.birthplace.place.toUpperCase() + (o.birthplace.foreign ? ` (${o.birthplace.country.toUpperCase()})` : '')],
-      [dni ? 'DNI' : 'NIE', o.number], ['Validez', dmy(o.validUntil)], ['Domicilio', o.address],
+      [dni ? 'DNI' : 'NIE', o.number], ['Validez', o.validUntil >= '2090' ? 'PERMANENTE' : dmy(o.validUntil)], ['Domicilio', o.address],
     ],
     facts: o.copy ? undefined : { identity: true, nationality: o.nationality, dni: o.number.replace(/\W/g, ''), birthplace: o.birthplace, validUntil: o.validUntil, flaw: o.flaw },
     photo: o.photo,

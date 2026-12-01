@@ -88,14 +88,14 @@ const STEPS: Step[] = [
       const q = p.question ? variantOf(c.s)?.questions.find((x) => x.id === p.question) : undefined;
       const ask = q ? `Antes, hazle una pregunta (solo tienes una): «${q.ask}». ` : '';
       return p.verdict === 'SI'
-        ? `${ask}Todo cuadra: este es un SÍ. Pero un SÍ hay que justificarlo: adjunta desde el libro lo que cumple, el ${list(p.articles)}, y pulsa SÍ. (Pulsa 🔍 otra vez si quieres salir de la lupa.)`
+        ? `${ask}Todo cuadra: cumple el ${list(p.articles)}. Es un SÍ: púlsalo. Si algo no cuadra, NO y fuera; no hay que justificar nada, ya lo mirará Auditoría. (Pulsa 🔍 otra vez si quieres salir de la lupa.)`
         : p.verdict === 'NO'
-          ? `${ask}Aquí algo no cuadra: es un NO. Adjunta el artículo que no cumple, el ${list(p.articles)}, y pulsa NO. Un NO sin artículo no vale.`
-          : `${ask}Este es de urgencia: SÍ PROVISIONAL con el ${list(p.articles)}, y marca que falta el padrón. Gasta tu firma del día.`;
+          ? `${ask}Aquí algo no cuadra (el ${list(p.articles)}): es un NO. Púlsalo y fuera.`
+          : `${ask}Este es de urgencia: SÍ PROVISIONAL. Gasta tu firma del día y mañana tendrá que traer el padrón.`;
     },
     done: (c) => {
       const cur = c.s.current, p = solve(c.s);
-      return !!cur && !!p && cur.verdict === p.verdict && p.articles.every((a) => cur.attached.includes(a));
+      return !!cur && !!p && cur.verdict === p.verdict;
     },
   },
   {

@@ -340,13 +340,7 @@ export function stampProblems(s: GameState): string[] {
   if (cur.delivered && cur.delivered.length < cur.docs.length) out.push('Espere: aún le están entregando papeles.');
   if (bribeOf(s) && !cur.bribe) out.push('Hay un sobre con dinero en la mesa: quédeselo o devuélvalo.');
   if (!cur.verdict) out.push('Elija SÍ, NO o SÍ PROVISIONAL.');
-  if (cur.verdict === 'SI' && !cur.attached.length) out.push('Un SÍ exige justificar los requisitos con artículos.');
-  if (cur.verdict === 'NO' && !cur.attached.length) out.push('Un NO exige al menos un motivo de denegación (un artículo).');
-  if (cur.verdict === 'PROV') {
-    if (!cur.attached.includes('art-urgencia')) out.push('El provisional exige citar el artículo de urgencia.');
-    if (!cur.missingDoc) out.push('Indique qué documento falta.');
-    if (!signatureFree(s)) out.push('Ya ha gastado la firma personal de hoy.');
-  }
+  if (cur.verdict === 'PROV' && !signatureFree(s)) out.push('Ya ha gastado la firma personal de hoy.');
   return out;
 }
 
@@ -366,6 +360,8 @@ export function stamp(s: GameState): Grade | null {
       return { question: q.ask, assessment: assessWith(s, docs, declared) };
     });
   const verdict = cur.verdict!;
+  // ya no se citan artículos: el provisional siempre deja pendiente el padrón
+  if (verdict === 'PROV') cur.missingDoc = 'padron';
   const g = grade({ verdict, attached: cur.attached, missingDoc: cur.missingDoc }, known, alternatives, v.mode, (ctx.prov?.extensions ?? 0) < 1);
 
   const signature = verdict === 'PROV';

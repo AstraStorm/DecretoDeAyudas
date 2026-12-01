@@ -307,3 +307,6 @@ body:has(.desk-screen) .lamp { left: 196px; width: 150px; }
 .backwall .gift-svg { opacity: 0.95; }
 .q-locked { font: 12px var(--mono); color: #8a826c; border: 1px dashed #c9bd9c; padding: 6px 8px; background: rgba(255, 255, 255, 0.4); }
 .q-btn--interrogate { border-color: #b3261e; color: #7a1414; font-weight: 600; }
+.file__grid { grid-template-columns: 1fr auto; }
+.verdicts { gap: 8px; }
+.vbtn { padding: 12px; font-size: 17px; }

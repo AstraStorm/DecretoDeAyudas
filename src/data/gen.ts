@@ -332,6 +332,14 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 const parse = (s: string) => new Date(`${s}T12:00:00Z`);
 function addDays(s: string, n: number): string { const d = parse(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); }
 function monthsBefore(s: string, m: number, day: number): string { const d = parse(s); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - m); d.setUTCDate(Math.min(day, 28)); return iso(d); }
+/** «Febrero 2026»: el mes anterior a la fecha (el de la última nómina). */
+function lastMonth(s: string): string {
+  const d = parse(s);
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() - 1);
+  const m = MONTHS[d.getUTCMonth()];
+  return `${m[0].toUpperCase()}${m.slice(1)} ${d.getUTCFullYear()}`;
+}
 const label = (s: string) => { const d = parse(s); return `${WEEKDAYS[d.getUTCDay()]}, ${d.getUTCDate()} de ${MONTHS[d.getUTCMonth()]}`; };
 
 /** Fecha del día `n` (los fines de semana la ventanilla cierra). */
@@ -440,7 +448,7 @@ export function generatePerson(r: Rng, id: string, opt: GenOptions): Appointment
   const realIncome = fraud === 'tipex' ? Math.max(income, 950 + int(r, 0, 25) * 10) : income;
   const shown = fraud === 'tipex' ? int(r, 60, 88) * 10 : income;
   docs.push(payslip({
-    id: `${P}ing`, kind: job.pension ? 'Certificado de pensión' : 'Nómina', company: job.company, role: job.role || undefined, dni: num,
+    id: `${P}ing`, kind: job.pension ? 'Certificado de pensión' : 'Nómina', company: job.company, role: job.role || undefined, dni: num, period: lastMonth(opt.date),
     holder: fraud === 'nombre' ? `${pick(r, sex === 'M' ? o.m : o.f)} ${pick(r, o.surnames)}` : name,
     amount: shown, tipex: fraud === 'tipex' ? realIncome : undefined,
     flaw: fraud === 'nombre' ? 'El titular de la nómina no es la persona que solicita.' : undefined,

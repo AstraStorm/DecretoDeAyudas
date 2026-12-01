@@ -115,7 +115,6 @@ export class DeskView {
   private justArrived = '';
   /** Efectos de un solo dibujado. */
   private popVerdict = '';
-  private justAttached = '';
   private flipBook = false;
   private leaving = false;
   private stampPoint = { x: 0, y: 0 };
@@ -262,7 +261,7 @@ export class DeskView {
     this.justOpened = '';
     this.justArrived = '';
     this.popVerdict = '';
-    this.justAttached = '';
+
     this.flipBook = false;
     this.newGift = false;
     this.scheduleDelivery();
@@ -628,8 +627,7 @@ export class DeskView {
         <div class="art__num">Artículo ${art.num}</div>
         <div class="art__head">${esc(art.title)} ${changed ? '<span class="art__new">NUEVO HOY</span>' : ''}</div>
         <p class="art__text">${rich(art.text)}</p>
-        ${cur && !cur.stamped ? `<button type="button" class="art__btn" data-act="attach" data-id="${page}">${on ? '✓ Adjuntado (quitar)' : '📎 Adjuntar al expediente'}</button>` : ''}
-        <small class="art__drag">${cur && !cur.stamped ? 'También puede arrastrar el artículo al expediente.' : ''}</small>
+
       </article>
       <div class="page__num">${d.articles.indexOf(page) + 2}</div>`;
   }
@@ -718,7 +716,6 @@ export class DeskView {
         ['Expediente', cur.appointment.toUpperCase()],
         ['Solicitante', APPLICANTS[a.applicant].name],
         ['Fecha', DAYS[s.day].date.split('-').reverse().join('/')],
-        ['Artículos', cur.attached.map((x) => `Art. ${ARTICLES[x].num}`).join(', ') || '—'],
         ['Resolución', STAMP_TEXT[mode][cur.stamped]],
       ],
       footer: 'Entregue este papel a la persona interesada junto con su documentación.',
@@ -786,20 +783,9 @@ export class DeskView {
           <div class="file__sub">${sub}</div>
         </div>
         <div class="file__grid">
-          <div class="dropzone ${cur.stamped ? 'locked' : ''}" data-drop="articles">
-            <div class="dz__label">Artículos citados <small>(arrastre desde el libro o pulse «Adjuntar»)</small></div>
-            <div class="chips">${cur.attached.length ? cur.attached.map((id) => `<span class="chip ${this.justAttached === id ? 'pop' : ''}">Art. ${ARTICLES[id].num} · ${esc(ARTICLES[id].title)} <small>${DECREE_ORDER.find((d) => DECREES[d].articles.includes(id))}</small>${cur.stamped ? '' : `<button type="button" data-act="detach" data-id="${id}" aria-label="Quitar">×</button>`}</span>`).join('') : '<span class="chips__empty">— ninguno —</span>'}</div>
-          </div>
           <div class="verdicts">
             ${(['SI', 'NO', 'PROV'] as Verdict[]).map((k) => `<button type="button" class="vbtn vbtn--${k} ${cur.verdict === k ? 'on' : ''} ${this.popVerdict === k ? 'pop' : ''}" data-act="verdict" data-id="${k}" ${cur.stamped ? 'disabled' : ''}>${labels[k]}</button>`).join('')}
-            ${cur.verdict === 'PROV' && !cur.stamped ? `
-              <label class="prov">Documento que falta
-                <select data-act="missing">
-                  <option value="">— elija —</option>
-                  ${MISSING_DOC_TYPES.map((m) => `<option value="${m.id}" ${cur.missingDoc === m.id ? 'selected' : ''}>${m.label}</option>`).join('')}
-                </select>
-              </label>
-              <div class="prov__sig ${signatureFree(s) ? '' : 'used'}">✒ ${signatureFree(s) ? 'Se gastará su única firma personal de hoy.' : 'Firma de hoy ya gastada.'}</div>` : ''}
+            ${cur.verdict === 'PROV' && !cur.stamped ? `<div class="prov__sig ${signatureFree(s) ? '' : 'used'}">✒ ${signatureFree(s) ? 'Pago provisional: se gastará su única firma de hoy. Mañana tendrá que traer el padrón.' : 'Firma de hoy ya gastada.'}</div>` : ''}
           </div>
           <div class="stampbox">
             ${cur.stamped
@@ -932,7 +918,7 @@ export class DeskView {
       case 'attach': {
         const on = !s.current?.attached.includes(id);
         toggleArticle(s, id);
-        if (on) { sfx.clip(); this.justAttached = id; } else sfx.paper();
+        if (on) sfx.clip(); else sfx.paper();
         break;
       }
       case 'detach': sfx.paper(); toggleArticle(s, id, false); break;
@@ -1238,7 +1224,7 @@ export class DeskView {
     const id = e.dataTransfer?.getData('text/x-article');
     if (!dz || !id) return;
     e.preventDefault();
-    if (!this.s.current?.attached.includes(id)) { sfx.clip(); this.justAttached = id; }
+    if (!this.s.current?.attached.includes(id)) sfx.clip();
     toggleArticle(this.s, id, true);
     this.render();
   }

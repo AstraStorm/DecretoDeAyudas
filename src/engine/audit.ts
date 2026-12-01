@@ -32,7 +32,7 @@ export function grade(d: Decision, known: Assessment, alternatives: { question: 
 
   if (mode === 'closing') {
     if (known.canSI) {
-      if (d.verdict === 'SI') return checkSI(d, known) ?? ok('Provisional cerrado con el decreto de la firma. Sin nuevo pago.');
+      if (d.verdict === 'SI') return ok('Provisional cerrado con el decreto de la firma. Sin nuevo pago.');
       return err(`Con el certificado aportado se cumplía el ${list(known.noReasons.length ? known.noReasons : known.siArticles)} del decreto de la firma: correspondía cerrar el expediente.`, known.siArticles);
     }
     if (d.verdict === 'SI') return err(`No se podía cerrar: sigue sin acreditarse ${list(known.noReasons)}.`, known.noReasons);
@@ -40,8 +40,7 @@ export function grade(d: Decision, known: Assessment, alternatives: { question: 
       if (!canExtend || !known.canPROV) return err(`No cabía prórroga: ${list(prov)} ya no se cumple o ya se prorrogó una vez.`, known.noReasons);
       return ok('Prórroga de un día con la firma de hoy, según el decreto de la firma original.');
     }
-    if (!d.attached.some((a) => known.noReasons.includes(a))) return err(`Reintegro sin motivo válido citado: correspondía ${list(known.noReasons)}.`, known.noReasons);
-    return ok('Reintegro iniciado: se genera una deuda de 200 €.');
+    return ok(`Reintegro iniciado (${list(known.noReasons)}): se genera una deuda de 200 €.`);
   }
 
   if (d.verdict !== best) {
@@ -56,13 +55,6 @@ export function grade(d: Decision, known: Assessment, alternatives: { question: 
     return err(msg, articles);
   }
 
-  let g: Grade | null = null;
-  if (d.verdict === 'SI') g = checkSI(d, known);
-  else if (d.verdict === 'NO' && !d.attached.some((a) => known.noReasons.includes(a)))
-    g = err(`Denegación sin motivo válido: correspondía citar ${list(known.noReasons)}.`, known.noReasons);
-  else if (d.verdict === 'PROV' && d.missingDoc !== 'padron')
-    g = err('El documento pendiente era el certificado de empadronamiento.', prov);
-  if (g) return g;
 
   // resolución correcta con lo que había… ¿se podía conseguir algo mejor preguntando?
   for (const alt of alternatives) {
@@ -76,13 +68,7 @@ export function grade(d: Decision, known: Assessment, alternatives: { question: 
       };
     }
   }
-  return ok(`${NAMES[d.verdict]} correcto.`);
-}
-
-function checkSI(d: Decision, known: Assessment): Grade | null {
-  const missing = known.siArticles.filter((a) => !d.attached.includes(a));
-  if (missing.length) return err(`Concesión mal justificada: faltó citar ${list(missing)}.`, missing);
-  return null;
+  return ok(d.verdict === 'NO' ? `NO correcto: no cumplía ${list(known.noReasons)}.` : `${NAMES[d.verdict]} correcto.`);
 }
 
 const ok = (message: string): Grade => ({ result: 'ok', message, articles: [] });
