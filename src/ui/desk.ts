@@ -11,6 +11,7 @@ import { MISSING_DOC_TYPES, type Verdict } from '../engine/types';
 import { closedHTML, DOC_ICON, esc, giftSVG, lookKey, paperHTML, portraitSVG, queueFigureSVG, rich } from './paper';
 import type { Look } from '../engine/types';
 import { voices } from './voice';
+import { music } from './music';
 import { chatterLine, FIGHTS } from '../data/chatter';
 import { inkBurst, shake, typewrite } from './juice';
 import { reducedMotion, sfx, voicePitch } from './sfx';
@@ -39,6 +40,8 @@ function specks(seed: string): string {
     return `<i class="speck" style="left:${(50 + Math.cos(a) * d).toFixed(0)}%;top:${(50 + Math.sin(a) * d * 1.2).toFixed(0)}%;width:${s.toFixed(1)}px;height:${s.toFixed(1)}px"></i>`;
   }).join('');
 }
+
+const pick = <T>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)];
 
 const INK: Record<Verdict, string> = { SI: '#2f6b3a', NO: '#b3261e', PROV: '#b9821a' };
 
@@ -177,6 +180,7 @@ export class DeskView {
         <div class="tb-item tb-clock ${timeUp(s) ? 'closed' : (s.clock ?? 0) > 300 ? 'late' : ''}" title="La ventanilla cierra a las 15:00">🕘 <b data-clock>${clockLabel(s)}</b>${timeUp(s) ? ' · CERRADO' : ''}</div>
         <div class="tb-item">Atendidos: <b>${s.records.filter((r) => r.day === s.day).length}</b></div>
         <button class="tb-btn" data-act="voices" type="button" title="Voces (V)" ${voices.available() ? '' : 'disabled'}>${voices.isOn() ? '🗣' : '🤐'}</button>
+        <button class="tb-btn ${music.isOn() ? '' : 'off'}" data-act="music" type="button" title="Música (N)">🎵</button>
         <button class="tb-btn" data-act="mute" type="button" title="Sonido (M)">${sfx.isMuted() ? '🔇' : '🔊'}</button>
         <button class="tb-btn" data-act="menu" type="button">Menú</button>
       </header>
@@ -381,7 +385,7 @@ export class DeskView {
       <div class="queue__sign">ESPERE SU TURNO · NO SE ADMITEN QUEJAS</div>
       <div class="queue__clock" aria-hidden="true"><i></i><b></b></div>
       ${leaving}
-      ${people.map((p, i) => `<div class="qfig ${entering ? 'step' : ''}" style="--x:${i + 1};--d:${(i * 0.06).toFixed(2)}s;--bob:${(2.4 + (i % 3) * 0.5).toFixed(1)}s" ${p.name ? `title="${esc(p.name)}"` : ''}>${queueFigureSVG(p.look, p.seed)}</div>`).join('')}
+      ${people.map((p, i) => `<div class="qfig ${entering ? 'step' : ''} ${i === 0 && !timeUp(s) ? 'qfig--next' : ''}" style="--x:${i + 1};--d:${(i * 0.06).toFixed(2)}s;--bob:${(2.4 + (i % 3) * 0.5).toFixed(1)}s" ${p.name ? `title="${esc(p.name)}"` : ''}>${i === 0 && !timeUp(s) ? '<b class="qnext">SIGUIENTE ▾</b>' : ''}${queueFigureSVG(p.look, p.seed)}</div>`).join('')}
       <div class="queue__count">${timeUp(s) ? 'Cerrado al público' : `Esperando: ${ahead.length + extras}+`}</div>
     </section>`;
   }
@@ -393,7 +397,13 @@ export class DeskView {
     b.className = 'qbubble';
     b.textContent = text;
     f.append(b);
-    sfx.blip(150 + Math.random() * 120);
+    // cuanto más lejos de la ventanilla, más bajo se oye
+    const x = Number(f.style.getPropertyValue('--x')) || 1;
+    const vol = Math.max(0.06, 0.32 - x * 0.028);
+    b.style.opacity = String(Math.max(0.75, 1 - x * 0.025));
+    sfx.blip(150 + Math.random() * 120, vol * 0.2);
+    const seed = f.querySelector('svg')?.outerHTML.length ?? x;
+    voices.ambient(text.split(' — ')[0], { id: `q${seed}`, name: '', household: '', address: '', look: {} as never, voice: seed % 2 ? 'm' : 'f' }, vol);
     setTimeout(() => b.remove(), ms);
   }
 
@@ -791,6 +801,7 @@ export class DeskView {
       case 'menu': sfx.click(); return this.onMenu();
       case 'mute': if (!sfx.toggleMute()) { sfx.click(); sfx.startHum(); } break;
       case 'voices': voices.toggle(); sfx.click(); break;
+      case 'music': music.toggle('oficina'); sfx.click(); break;
       case 'inspect': return this.toggleInspect();
       case 'page': {
         const n = this.bookPages(this.bookTab).length;
@@ -910,6 +921,26 @@ export class DeskView {
     } else sfx.tick();
   }
 
+  /** Usted llama al siguiente por el altavoz; el primero de la cola contesta. */
+  private shout(): void {
+    if (timeUp(this.s)) return;
+    const grille = this.root.querySelector<HTMLElement>('.window__grille');
+    if (grille) {
+      // fuera de la ventanilla, para que no se borre al redibujar
+      const r = grille.getBoundingClientRect();
+      const b = document.createElement('div');
+      b.className = 'call-bubble';
+      b.textContent = '¡SIGUIENTE!';
+      Object.assign(b.style, { left: `${r.right - 150}px`, top: `${r.bottom + 10}px` });
+      document.body.append(b);
+      setTimeout(() => b.remove(), 1500);
+    }
+    sfx.ding();
+    voices.say('¡Siguiente!', { id: 'funcionario-4', name: '', household: '', address: '', look: {} as never, voice: 'm' }, 0.7);
+    const nx = this.root.querySelector<HTMLElement>('.qfig--next');
+    if (nx) setTimeout(() => nx.isConnected && this.bubble(nx, pick(['¡Voy!', '¡Ya voy, ya voy!', '¡Por fin, coño!', '¡Me toca!', '¡Allá voy!']), 1300), 450);
+  }
+
   /** El sobre desaparece hacia abajo (al bolsillo). */
   private pocket(id: string): void {
     const el = this.root.querySelector<HTMLElement>(`.doc[data-doc="${id}"]`);
@@ -955,6 +986,7 @@ export class DeskView {
       this.render();
       this.tutorial?.signal('called');
     };
+    this.shout();
     const person = this.root.querySelector<HTMLElement>('[data-person]');
     if (!person || !this.s.current || reducedMotion()) return go();
     this.leaving = true;

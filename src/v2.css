@@ -250,3 +250,22 @@
 .tut__who small { font-weight: 400; font-size: 11px; color: #888; }
 .tut__who .tut__step { position: static; margin-left: auto; }
 .tut__talk p { margin: 6px 0 10px; font-size: 15px; line-height: 1.45; }
+
+/* ------------------------------------------------------------ cola: más grandes, de cintura para arriba */
+.queue { overflow: hidden; }
+.qfig { width: 50px; height: 116px; bottom: -40px; left: calc(56px + var(--x) * 60px); }
+.qfig .qbubble { bottom: 74px; }
+.qfig:has(.qbubble) { z-index: 6; }
+.qguard { left: 14px; }
+.queue__door { z-index: 0; }
+
+/* ------------------------------------------------------------ el siguiente y la música */
+.qfig--next .qfig__svg { filter: drop-shadow(0 0 4px rgba(255, 210, 63, 0.9)); }
+.qnext { position: absolute; top: -2px; left: 50%; transform: translateX(-50%); z-index: 3; font: 700 8px var(--mono); color: #222; background: #ffd23f; padding: 1px 4px; white-space: nowrap; border-radius: 3px; animation: tag-bounce 1.2s ease-in-out infinite; }
+.call-bubble { position: absolute; right: 64px; top: 56px; z-index: 6; font: 900 22px var(--mono); color: #fff; background: #2f5d7a; padding: 6px 12px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.4); animation: slam 0.3s cubic-bezier(0.2, 1.6, 0.4, 1), insp-fade 1.5s both; pointer-events: none; }
+.call-bubble::after { content: ''; position: absolute; right: 18px; top: -10px; border: 8px solid transparent; border-bottom-color: #2f5d7a; border-top: 0; }
+.music-btn { right: 116px; }
+.music-btn.off, .tb-btn.off { opacity: 0.45; text-decoration: line-through; }
+.call-bubble { position: fixed; right: auto; z-index: 7800; }
+.call-bubble::after { right: 22px; }
+body:has(.desk-screen) .lamp { left: 196px; width: 150px; }

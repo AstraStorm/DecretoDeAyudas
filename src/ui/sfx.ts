@@ -67,6 +67,12 @@ function noise(dur: number, opts: { filter?: BiquadFilterType; freq?: number; to
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
+/** Contexto y salida de audio (para la música). Null si está silenciado o no hay audio. */
+export function audioOut(): { ctx: AudioContext; out: GainNode } | null {
+  const c = ac();
+  return c && master ? { ctx: c, out: master } : null;
+}
+
 export const sfx = {
   /** Golpe del sello: madera, tinta y mesa. */
   stamp(): void {
@@ -112,8 +118,8 @@ export const sfx = {
     noise(0.22, { filter: 'bandpass', freq: 4000, to: 1200, q: 0.5, gain: 0.2, attack: 0.03 });
   },
   /** Voz murmurada: una sílaba. */
-  blip(pitch: number): void {
-    tone(pitch * rnd(0.88, 1.15), 0.055, { type: 'triangle', gain: 0.07, attack: 0.008 });
+  blip(pitch: number, gain = 0.07): void {
+    tone(pitch * rnd(0.88, 1.15), 0.055, { type: 'triangle', gain, attack: 0.008 });
   },
   /** Máquina de escribir (lo que dice usted). */
   type(): void {

@@ -35,8 +35,8 @@ export const voices = {
     if (!enabled) synth?.cancel();
     return enabled;
   },
-  /** Dice una frase con la voz de la persona (se encola tras las anteriores). */
-  say(text: string, a: Applicant): void {
+  /** Dice una frase con la voz de la persona (se encola tras las anteriores). `volume` 0–1. */
+  say(text: string, a: Applicant, volume = 0.55): void {
     if (!enabled || !synth) return;
     const u = new SpeechSynthesisUtterance(text.replace(/[«»]/g, ''));
     u.lang = 'es-ES';
@@ -46,10 +46,15 @@ export const voices = {
     // tono 0.75–1.35 según la persona; las voces masculinas un poco más graves
     u.pitch = Math.min(1.6, Math.max(0.6, (p - 170) / 230 + (a.voice === 'm' ? 0.7 : 0.95)));
     u.rate = 1.02 + ((p % 5) - 2) * 0.04;
-    u.volume = 0.9;
+    u.volume = volume;
     synth.speak(u);
   },
   stop(): void { synth?.cancel(); },
+  /** Murmullo de la cola: solo si nadie está hablando en la ventanilla; más bajo cuanto más lejos. */
+  ambient(text: string, a: Applicant, volume: number): void {
+    if (!enabled || !synth || synth.speaking || synth.pending) return;
+    this.say(text, a, volume);
+  },
 };
 
 // algunos navegadores cargan las voces tarde

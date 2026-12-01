@@ -6,6 +6,7 @@ import { DAYS } from './data/cases';
 import { clearSave, evaluationContext, finishAudit, finishHome, load, newGame, nextDay, save, solve, startDay, type GameState } from './engine/state';
 import { DECREES } from './data/decrees';
 import { voices } from './ui/voice';
+import { music, type Mood } from './ui/music';
 import { DeskView } from './ui/desk';
 import { countUp } from './ui/juice';
 import { sfx } from './ui/sfx';
@@ -28,9 +29,13 @@ function continueLabel(s: GameState | null): string {
   return `(día ${s.day} · ${DAYS[s.day].dateLabel.split(',')[0].toLowerCase()})`;
 }
 
+/** Qué música toca en cada pantalla. */
+const moodOf = (s: GameState | null): Mood => (!s ? 'calle' : s.phase === 'desk' ? 'oficina' : s.phase === 'home' ? 'casa' : 'calle');
+
 function show(): void {
   if (!state) return showTitle();
   const s = state;
+  music.play(moodOf(s));
   paintMute();
   timers.forEach(clearTimeout);
   timers = [];
@@ -94,6 +99,7 @@ function playHome(): void {
 
 function showTitle(): void {
   sfx.stopHum();
+  music.play('calle');
   app.innerHTML = titleScreen(!!load(), continueLabel(load()));
 }
 
@@ -191,18 +197,32 @@ function paintMute(): void {
   if (b) { b.textContent = sfx.isMuted() ? '🔇' : '🔊'; b.title = sfx.isMuted() ? 'Activar sonido (M)' : 'Silenciar (M)'; }
   const tb = document.querySelector<HTMLButtonElement>('.tb-btn[data-act=mute]');
   if (tb) tb.textContent = sfx.isMuted() ? '🔇' : '🔊';
+  const mb = document.querySelector<HTMLButtonElement>('.music-btn');
+  if (mb) { mb.textContent = '🎵'; mb.classList.toggle('off', !music.isOn()); }
+  const tm = document.querySelector<HTMLButtonElement>('.tb-btn[data-act=music]');
+  if (tm) tm.classList.toggle('off', !music.isOn());
 }
 const toggleMute = () => {
   const off = sfx.toggleMute();
   paintMute();
-  if (!off) { sfx.click(); if (state?.phase === 'desk') sfx.startHum(); }
+  if (!off) { sfx.click(); if (state?.phase === 'desk') sfx.startHum(); music.play(moodOf(state)); } else music.stop();
 };
 muteBtn.addEventListener('click', toggleMute);
 window.addEventListener('keydown', (e) => {
   if ((e.target as HTMLElement).matches('input, select, textarea')) return;
   if (e.key === 'm' || e.key === 'M') toggleMute();
+  if (e.key === 'n' || e.key === 'N') { music.toggle(moodOf(state)); paintMute(); }
   if ((e.key === 'v' || e.key === 'V') && voices.available()) { voices.toggle(); paintMute(); document.querySelector<HTMLButtonElement>('.tb-btn[data-act=voices]')?.replaceChildren(voices.isOn() ? '🗣' : '🤐'); }
 });
+// botón de música (tecla N)
+const musicBtn = document.createElement('button');
+musicBtn.type = 'button';
+musicBtn.className = 'mute-btn music-btn';
+musicBtn.title = 'Música (N)';
+musicBtn.addEventListener('click', () => { music.toggle(moodOf(state)); paintMute(); });
+document.body.append(musicBtn);
+// el navegador no deja sonar nada hasta el primer clic: entonces arranca la música
+window.addEventListener('pointerdown', () => music.play(moodOf(state)), { once: true });
 paintMute();
 document.body.append(muteBtn);
 
