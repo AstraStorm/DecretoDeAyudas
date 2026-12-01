@@ -3,7 +3,7 @@
 // botones: va diciendo qué mirar y espera a que el jugador lo haga.
 import { ARTICLES, DECREES } from '../data/decrees';
 import { DAYS } from '../data/cases';
-import { solve, variantOf, type GameState } from '../engine/state';
+import { canCallNext, solve, variantOf, type GameState } from '../engine/state';
 import type { Applicant } from '../engine/types';
 import { esc, portraitSVG } from './paper';
 
@@ -102,6 +102,11 @@ const STEPS: Step[] = [
     target: '.stampbox',
     text: () => 'Ahora coge el sello y dale fuerte en la hoja del expediente. Lo sellado, sellado está: no hay vuelta atrás.',
     done: (c) => !!c.s.current?.stamped,
+  },
+  {
+    target: '.counter',
+    text: () => 'Al sellar, la impresora te da la resolución. Ahora devuélvele sus papeles y la resolución: arrástralos a la ventanilla, uno a uno (o «Devolverle todo»). Hasta que no se los devuelvas, no puedes llamar al siguiente.',
+    done: (c) => !!c.s.current?.stamped && canCallNext(c.s),
   },
   {
     target: '.printer', button: 'A trabajar',

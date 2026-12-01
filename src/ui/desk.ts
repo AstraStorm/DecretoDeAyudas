@@ -3,7 +3,7 @@
 import { APPLICANTS, DAYS, DOCS } from '../data/cases';
 import { ARTICLES, DECREES, DECREE_ORDER } from '../data/decrees';
 import {
-  appointmentById, ask, bribeOf, callNext, clockLabel, dayAppointments, evaluationContext, finesOfDay, isEndless, setBribe, setMissingDoc, setVerdict, tick, timeUp,
+  appointmentById, ask, bribeOf, callNext, canCallNext, clockLabel, giveBack, resolutionId, returnables, dayAppointments, evaluationContext, finesOfDay, isEndless, setBribe, setMissingDoc, setVerdict, tick, timeUp,
   signatureFree, stamp, stampProblems, toggleArticle, variantOf, save, type GameState,
 } from '../engine/state';
 import { artLabel } from '../engine/rules';
@@ -77,7 +77,9 @@ export class DeskView {
   private bookPage = 0;
   private flipDir: 'next' | 'prev' = 'next';
   /** Multa recién impresa (para animar la impresora). */
-  private justPrinted = '';
+  private printing = new Set<string>();
+  /** La hoja del expediente nuevo sale de la impresora. */
+  private printFile = false;
   /** Regalo nuevo para la pared (vuela desde la persona). */
   private newGift = false;
   /** Modo inspección: se eligen dos datos para compararlos. */
@@ -110,7 +112,7 @@ export class DeskView {
 
   constructor(private readonly root: HTMLElement, private readonly s: GameState, private readonly onDayEnd: () => void, private readonly onMenu: () => void) {
     this.bookTab = DAYS[s.day].decree;
-    if (s.current?.stamped) this.ensureFineDoc();
+    if (s.current?.stamped) { this.ensureFineDoc(); this.ensureResolutionDoc(); }
     // al reanudar una partida, lo que ya estaba en pantalla no se vuelve a animar
     if (s.current) {
       this.shownAppt = s.current.appointment;
@@ -158,12 +160,13 @@ export class DeskView {
     const a = cur ? appointmentById(cur.appointment) : null;
     const v = variantOf(s);
     const applicant = a ? APPLICANTS[a.applicant] : null;
-    const canNext = !cur || !!cur.stamped;
+    const canNext = canCallNext(s);
+    const pending = returnables(s);
     const turn = cur ? s.queue + 1 : s.queue + (s.records.some((r) => r.day === s.day) ? 1 : 0);
 
     // ¿qué es nuevo desde el último dibujado?
     const entering = !!cur && cur.appointment !== this.shownAppt;
-    if (entering) { this.shownAppt = cur!.appointment; this.shownLines = 0; }
+    if (entering) { this.shownAppt = cur!.appointment; this.shownLines = 0; this.printFile = !reducedMotion(); }
     const firstNew = this.shownLines;
     const newSpoken = cur ? cur.log.slice(firstNew).filter((l) => l.who === 'p').length : 0;
     this.shownLines = cur?.log.length ?? 0;
@@ -190,7 +193,8 @@ export class DeskView {
           <div class="wall" aria-label="Pared de la garita">
             ${s.wall.length ? s.wall.map((w, i) => `<figure class="gift ${this.newGift && i === s.wall.length - 1 ? 'gift--new' : ''}" style="--r:${(((i * 37) % 11) - 5) * 1.3}deg" title="${esc(w.label)}"><i class="gift__pin"></i>${giftSVG(w.kind)}</figure>`).join('') : '<span class="wall__empty">Pared de la garita · aquí se cuelga lo que le regalen</span>'}
           </div>
-          <div class="window">
+          <div class="window ${pending.length ? 'return-target' : ''}" data-window>
+            ${pending.length ? `<div class="return-hint">↩ Arrastre aquí sus papeles para devolvérselos (${pending.length})</div>` : ''}
             <div class="window__top">
               <div class="window__turn ${entering ? 'flash' : ''}">TURNO <b>${String(turn).padStart(2, '0')}</b></div>
               <div class="window__sign">VENTANILLA 4</div>
@@ -213,7 +217,8 @@ export class DeskView {
           <div class="questions">
             ${v && cur ? v.questions.map((q) => `<button type="button" class="q-btn ${cur.asked === q.id ? 'asked' : ''}" data-act="ask" data-id="${q.id}" ${cur.asked || cur.stamped ? 'disabled' : ''}>¿? ${esc(q.ask)}</button>`).join('') + `<small class="q-note">${cur.asked ? 'Ya ha hecho su pregunta.' : 'Solo una pregunta por expediente.'}</small>` : ''}
           </div>
-          <button type="button" class="next-btn ${cur?.stamped ? 'pulse' : ''}" data-act="next" ${canNext ? '' : 'disabled'}>${timeUp(s) ? 'Cerrar ventanilla ▶' : 'Siguiente ▶'}</button>
+          ${pending.length ? `<button type="button" class="return-all" data-act="return-all">↩ Devolverle todo (${pending.length} papel${pending.length > 1 ? 'es' : ''})</button>` : ''}
+          <button type="button" class="next-btn ${canNext && cur?.stamped ? 'pulse' : ''}" data-act="next" ${canNext ? '' : 'disabled'}>${pending.length ? 'Devuelva antes sus papeles' : timeUp(s) ? 'Cerrar ventanilla ▶' : 'Siguiente ▶'}</button>
           ${timeUp(s) && !cur?.stamped && cur ? '<div class="closing-note">Son las 15:00: termine con esta persona y cierre.</div>' : ''}
         </section>
 
@@ -244,6 +249,7 @@ export class DeskView {
       ${this.holding ? `<div class="stamp-cursor" aria-hidden="true" style="--ink:${INK[cur?.verdict ?? 'NO']}"><div class="stamp-cursor__handle"></div><div class="stamp-cursor__base"></div></div>` : ''}`;
 
     if (entering) { sfx.ding(); sfx.steps(4, 0.16); }
+    if (this.printFile) { this.printFile = false; setTimeout(() => sfx.printer(), 300); }
     this.justOpened = '';
     this.justArrived = '';
     this.popVerdict = '';
@@ -280,7 +286,7 @@ export class DeskView {
       const p = this.root.querySelector('[data-person]');
       if (p) setTimeout(() => p.classList.add('react'), 220);
       if (cur!.stamped === 'SI') setTimeout(() => sfx.good(), 260);
-      if (this.justPrinted) this.printOut();
+      if (this.printing.size) this.printOut();
       if (this.newGift) this.giftToWall();
     }
     // la boca se mueve mientras salen sus frases
@@ -308,7 +314,7 @@ export class DeskView {
       ? cur.bribe ? `<div class="bribe-done">${cur.bribe === 'kept' ? '💰 En su bolsillo' : '↩ Devuelto'}</div>`
       : `<div class="bribe-actions"><button type="button" class="bribe-btn bribe-btn--keep" data-act="bribe" data-id="kept">Quedármelo</button><button type="button" class="bribe-btn" data-act="bribe" data-id="returned">Devolverlo</button></div>`
       : '';
-    return `<div class="doc ${p.folded ? 'doc--folded' : ''} ${unread ? 'unread' : ''} ${anim} ${d.type === 'multa' && this.justPrinted === id ? 'printing' : ''}" data-doc="${id}" style="left:${p.x}px;top:${p.y}px;z-index:${p.z}" title="${p.folded ? 'Clic para abrir · arrastre para mover' : 'Arrastre para mover'}">${p.folded ? '' : `<button type="button" class="doc__close" data-act="close-doc" data-id="${id}" aria-label="Doblar" title="Doblar">×</button>`}${p.folded ? closedHTML(d, owner) : paperHTML(d, owner)}${bribe}</div>`;
+    return `<div class="doc ${p.folded ? 'doc--folded' : ''} ${unread ? 'unread' : ''} ${anim} ${this.printing.has(id) ? 'printing' : ''}" data-doc="${id}" style="left:${p.x}px;top:${p.y}px;z-index:${p.z}" title="${p.folded ? 'Clic para abrir · arrastre para mover' : 'Arrastre para mover'}">${p.folded ? '' : `<button type="button" class="doc__close" data-act="close-doc" data-id="${id}" aria-label="Doblar" title="Doblar">×</button>`}${p.folded ? closedHTML(d, owner) : paperHTML(d, owner)}${bribe}</div>`;
   }
 
   /** Llega un papel: se añade a la bandeja y a la mesa sin redibujar la garita (no corta el diálogo). */
@@ -609,7 +615,7 @@ export class DeskView {
 
   private printerHTML(): string {
     const fines = finesOfDay(this.s, this.s.day);
-    return `<div class="printer ${this.justPrinted ? 'busy' : ''}" title="Impresora de Auditoría: imprime un burofax cada vez que se equivoca">
+    return `<div class="printer ${this.printing.size ? 'busy' : ''}" title="Impresora de Auditoría: imprime un burofax cada vez que se equivoca">
       <div class="printer__body"><i class="printer__led ${fines.length ? 'on' : ''}"></i><span>AUDITORÍA</span><b>${fines.length ? `${fines.length} aviso${fines.length > 1 ? 's' : ''}` : 'sin avisos'}</b></div>
       <div class="printer__mouth"></div>
     </div>`;
@@ -639,12 +645,49 @@ export class DeskView {
 
   /** La impresora suelta el burofax sobre la mesa. */
   private printOut(): void {
-    const id = this.justPrinted;
-    this.justPrinted = '';
     sfx.printer();
-    const el = this.root.querySelector<HTMLElement>(`.doc[data-doc="${id}"]`);
-    el?.addEventListener('animationend', () => el.classList.remove('printing'), { once: true });
+    for (const id of this.printing) {
+      const el = this.root.querySelector<HTMLElement>(`.doc[data-doc="${id}"]`);
+      el?.addEventListener('animationend', () => el.classList.remove('printing'), { once: true });
+    }
+    this.printing.clear();
     this.root.querySelector('.printer')?.classList.remove('busy');
+  }
+
+  /** Papel de resolución que suelta el sello: hay que dárselo a la persona con sus papeles. */
+  private ensureResolutionDoc(): string | null {
+    const s = this.s, cur = s.current;
+    if (!cur?.stamped) return null;
+    const id = resolutionId(cur.appointment);
+    const a = appointmentById(cur.appointment);
+    const mode = a.variants[cur.variant].mode;
+    DOCS[id] = {
+      id, type: 'resolucion', title: 'Resolución',
+      lines: [
+        ['Expediente', cur.appointment.toUpperCase()],
+        ['Solicitante', APPLICANTS[a.applicant].name],
+        ['Fecha', DAYS[s.day].date.split('-').reverse().join('/')],
+        ['Artículos', cur.attached.map((x) => `Art. ${ARTICLES[x].num}`).join(', ') || '—'],
+        ['Resolución', STAMP_TEXT[mode][cur.stamped]],
+      ],
+      footer: 'Entregue este papel a la persona interesada junto con su documentación.',
+    };
+    return id;
+  }
+
+  /** Devuelve un papel por la ventanilla, con su vuelo hasta la ranura. */
+  private handBack(id: string): void {
+    if (!returnables(this.s).includes(id)) return;
+    sfx.paper();
+    giveBack(this.s, id);
+    this.returnToSlot(id);
+    if (!returnables(this.s).length) {
+      sfx.good();
+      const p = this.root.querySelector('[data-person]');
+      p?.classList.add('react');
+    }
+    this.tutorial?.signal('returned');
+    this.render();
   }
 
   /** El regalo vuela de la persona a la pared. */
@@ -686,7 +729,7 @@ export class DeskView {
       ? `<div class="stamp-mark stamp-mark--${cur.stamped}" style="left:${at.x}%;top:${at.y}%;--srot:${at.rot}deg">${stampMark(STAMP_TEXT[mode][cur.stamped], INK[cur.stamped], date, cur.appointment)}${specks(cur.appointment)}</div>`
       : '';
     return `
-      <div class="file ${this.holding ? 'file--target' : ''}" data-file>
+      <div class="file ${this.holding ? 'file--target' : ''} ${this.printFile ? 'file--printing' : ''}" data-file>
         <div class="file__head">
           <div><b>EXPEDIENTE ${esc(a.id.toUpperCase())}</b> · ${esc(APPLICANTS[a.applicant].name)}</div>
           <div class="file__sub">${sub}</div>
@@ -762,14 +805,20 @@ export class DeskView {
       this.stampFlash = true;
       this.tutorial?.signal('stamped');
       this.newGift = this.s.wall.length > wallBefore;
+      const surf = this.root.querySelector('.surface') as HTMLElement | null;
+      const resId = this.ensureResolutionDoc();
+      if (resId) {
+        cur.open[resId] = { x: Math.max(10, Math.round((surf?.clientWidth ?? 600) / 2 - 200)), y: 30, z: this.topZ() + 4 };
+        this.read.add(`${cur.appointment}:${resId}`);
+        this.printing.add(resId);
+      }
       const fineId = g.result === 'error' ? this.ensureFineDoc() : null;
       if (fineId) {
-        const surf = this.root.querySelector('.surface') as HTMLElement | null;
         cur.open[fineId] = { x: Math.max(10, (surf?.clientWidth ?? 600) - 430), y: 6, z: this.topZ() + 5 };
         this.read.add(`${cur.appointment}:${fineId}`);
-        this.justPrinted = fineId;
-        save(this.s);
+        this.printing.add(fineId);
       }
+      save(this.s);
     } else cur.stampAt = undefined;
   }
 
@@ -822,6 +871,11 @@ export class DeskView {
         break;
       }
       case 'next': return this.nextPerson();
+      case 'return-all': {
+        const ids = returnables(s);
+        ids.forEach((d, i) => setTimeout(() => this.handBack(d), i * 160));
+        return;
+      }
       case 'ask': sfx.click(); ask(s, id); break;
       case 'tab': if (this.bookTab !== id) { sfx.flip(); this.flipBook = true; this.flipDir = 'next'; } this.bookTab = id; this.bookPage = 0; break;
       case 'attach': {
@@ -978,7 +1032,7 @@ export class DeskView {
 
   /** La persona se va por el pasillo y entra la siguiente. */
   private nextPerson(): void {
-    if (this.leaving) return;
+    if (this.leaving || !canCallNext(this.s)) return;
     this.holding = false;
     const go = () => {
       this.leaving = false;
@@ -1065,8 +1119,16 @@ export class DeskView {
     sfx.paper();
     el.classList.remove('drop-in');
     el.classList.add('dragging');
+    const giving = returnables(this.s).includes(id);
+    if (giving) this.root.classList.add('handing');
+    const win = this.root.querySelector<HTMLElement>('[data-window]');
+    const overWindow = (ev: PointerEvent) => {
+      const r = win?.getBoundingClientRect();
+      return !!r && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+    };
     const move = (ev: PointerEvent) => {
-      p.x = Math.max(-200, Math.min(surf.clientWidth - 80, ox + ev.clientX - sx));
+      if (giving) win?.classList.toggle('return-over', overWindow(ev));
+      p.x = Math.max(giving ? -900 : -200, Math.min(surf.clientWidth - 80, ox + ev.clientX - sx));
       p.y = Math.max(0, Math.min(surf.clientHeight - 40, oy + ev.clientY - sy));
       tilt = tilt * 0.75 + Math.max(-14, Math.min(14, (ev.clientX - lastX) * 0.9)) * 0.25;
       lastX = ev.clientX;
@@ -1089,10 +1151,15 @@ export class DeskView {
         return;
       }
       el.classList.remove('dragging');
-      sfx.tap();
-      el.style.setProperty('--tilt', '0deg'); // la transición con rebote lo asienta
+      this.root.classList.remove('handing');
+      win?.classList.remove('return-over');
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);
+      if (giving && overWindow(ev)) return this.handBack(id);
+      if (p.x < 0) p.x = 6; // si no se soltó en la ventanilla, vuelve a la mesa
+      el.style.left = `${p.x}px`;
+      sfx.tap();
+      el.style.setProperty('--tilt', '0deg'); // la transición con rebote lo asienta
       save(this.s);
     };
     el.addEventListener('pointermove', move);

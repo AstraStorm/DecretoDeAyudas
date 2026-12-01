@@ -230,6 +230,17 @@ export function paperHTML(d: DocDef, owner?: Applicant): string {
     </div>`;
   }
 
+  if (d.type === 'resolucion') {
+    const verdict = val(d, 'Resolución');
+    const tone = /CONCEDIDA|CERRADO/.test(verdict) ? 'si' : /PROVISIONAL|PRORROGADO/.test(verdict) ? 'prov' : 'no';
+    return `<div class="paper resol" ${style}>
+      <div class="resol__head">${SHIELD}<div><b>AYUNTAMIENTO DE VALDEMORA</b><small>Ventanilla 4 · Resolución de ayuda al alquiler</small></div></div>
+      ${d.lines.filter(([k]) => k !== 'Resolución').map(([k, v]) => `<div class="p-row"><span class="p-k">${esc(k)}</span><span class="p-v">${esc(v)}</span></div>`).join('')}
+      <div class="resol__stamp resol__stamp--${tone}"><small>RESOLUCIÓN</small>${esc(verdict)}</div>
+      ${foot(d)}
+    </div>`;
+  }
+
   if (d.type === 'multa') {
     return `<div class="paper fine" ${style}>
       <div class="fine__holes"></div>
@@ -267,7 +278,7 @@ export function closedHTML(d: DocDef, owner?: Applicant): string {
 
 export const DOC_ICON: Record<DocDef['type'], string> = {
   dni: '🪪', nomina: '💶', padron: '🏛', resguardo: '🧾', desahucio: '⚖', ficha: '🗂', familia: '📗',
-  carta: '✉', aviso: '⚠', registro: '📋', listado: '📜', nota: '📌', mojado: '💧', sobre: '💰', multa: '🖨',
+  carta: '✉', aviso: '⚠', registro: '📋', listado: '📜', nota: '📌', mojado: '💧', sobre: '💰', multa: '🖨', resolucion: '🗎',
 };
 
 /** Retrato plano tras el cristal de la ventanilla, con partes animables:

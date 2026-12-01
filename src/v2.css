@@ -269,3 +269,21 @@
 .call-bubble { position: fixed; right: auto; z-index: 7800; }
 .call-bubble::after { right: 22px; }
 body:has(.desk-screen) .lamp { left: 196px; width: 150px; }
+
+/* ------------------------------------------------------------ expediente impreso, resolución y devolución */
+.file--printing { animation: print-out 1.2s steps(12) both; }
+.doc:not(.doc--folded) > .paper.resol { width: 300px; }
+.resol { background: #fdfcf6; font-family: var(--mono); }
+.resol__head { display: flex; align-items: center; gap: 8px; border-bottom: 2px solid #1f2a44; padding-bottom: 6px; margin-bottom: 6px; }
+.resol__head b { display: block; font: 700 11px var(--mono); letter-spacing: 0.06em; }
+.resol__head small { font: 9px var(--sans); color: #666; }
+.resol__stamp { margin: 10px auto 4px; width: max-content; padding: 6px 14px; font: 900 22px var(--mono); letter-spacing: 0.08em; border: 4px double currentColor; transform: rotate(-6deg); mix-blend-mode: multiply; text-align: center; }
+.resol__stamp small { display: block; font: 700 9px var(--mono); letter-spacing: 0.2em; }
+.resol__stamp--si { color: #2f6b3a; } .resol__stamp--no { color: #b3261e; } .resol__stamp--prov { color: #b9821a; }
+.desk-screen.handing .surface { overflow: visible; }
+.desk-screen.handing .desk { z-index: 60; }
+.window.return-target { box-shadow: 0 0 0 4px #ffd23f, 0 0 26px rgba(255, 210, 63, 0.7); }
+.window.return-over { box-shadow: 0 0 0 6px #2f6b3a, 0 0 30px rgba(47, 107, 58, 0.8); }
+.return-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 8; font: 700 13px var(--mono); color: #222; background: #ffd23f; padding: 8px 12px; border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); pointer-events: none; text-align: center; animation: blinkwait 1.6s ease-in-out infinite; }
+.return-all { border: 0; padding: 8px; font: 700 13px var(--mono); background: #ffd23f; color: #222; box-shadow: 0 3px 0 #b08a12; }
+.return-all:active { transform: translateY(2px); box-shadow: none; }

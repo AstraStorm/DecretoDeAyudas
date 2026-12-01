@@ -55,7 +55,31 @@ export interface Current {
   open: Record<string, { x: number; y: number; z: number; folded?: boolean }>;
   /** Qué hizo con el sobre. */
   bribe?: 'kept' | 'returned';
+  /** Papeles ya devueltos a la persona por la ventanilla. */
+  returned?: string[];
 }
+
+/** Id del papel de resolución que sale al sellar. */
+export const resolutionId = (appointment: string) => `res-${appointment}`;
+
+/** Papeles que hay que devolver antes de llamar al siguiente: los suyos y la resolución. */
+export function returnables(s: GameState): string[] {
+  const cur = s.current;
+  if (!cur?.stamped) return [];
+  return Object.keys(cur.open).filter((id) => cur.docs.includes(id) || id === resolutionId(cur.appointment));
+}
+
+/** Devuelve un papel por la ventanilla. */
+export function giveBack(s: GameState, id: string): void {
+  const cur = s.current;
+  if (!cur?.open[id]) return;
+  delete cur.open[id];
+  (cur.returned ??= []).push(id);
+  save(s);
+}
+
+/** Se puede llamar al siguiente: no hay nadie, o ya está sellado y con sus papeles devueltos. */
+export const canCallNext = (s: GameState) => !s.current || (!!s.current.stamped && returnables(s).length === 0);
 
 export interface WallItem { kind: Gift['kind']; label: string; day: DayNum }
 

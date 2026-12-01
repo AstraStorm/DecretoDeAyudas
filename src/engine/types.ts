@@ -92,7 +92,7 @@ export interface DocFacts {
 
 export type DocType =
   | 'dni' | 'nomina' | 'padron' | 'resguardo' | 'desahucio' | 'ficha' | 'familia' | 'carta' | 'aviso'
-  | 'registro' | 'listado' | 'nota' | 'mojado' | 'sobre' | 'multa';
+  | 'registro' | 'listado' | 'nota' | 'mojado' | 'sobre' | 'multa' | 'resolucion';
 
 export interface DocDef {
   id: string;
