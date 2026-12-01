@@ -139,6 +139,8 @@ export class DeskView {
   private freshMark: string | null = null;
   private freshExtra = false;
   private waitTimer = 0;
+  /** Quien cruza el pasillo: sobrevive a los redibujados sin volver a empezar a andar. */
+  private walker: { el: HTMLElement; t0: number } | null = null;
   /** Animaciones que solo deben verse una vez. */
   private shownAppt = '';
   private shownLines = 0;
@@ -194,6 +196,13 @@ export class DeskView {
       if ((this.s.clock ?? 0) % 10 === 0) save(this.s);
       if (closed) this.closingTime();
     }, 600);
+    // gente que pasa por el pasillo de vez en cuando
+    const stroll = () => {
+      if (!this.root.isConnected) return;
+      if (this.s.phase === 'desk' && !this.tutorial && !document.querySelector('.overlay') && !document.hidden) this.passerby();
+      window.setTimeout(stroll, 22000 + Math.random() * 30000);
+    };
+    window.setTimeout(stroll, 9000 + Math.random() * 8000);
     root.addEventListener('click', (e) => this.onClick(e));
     root.addEventListener('change', (e) => this.onChange(e));
     root.addEventListener('dragstart', (e) => this.onDragStart(e));
@@ -274,7 +283,7 @@ export class DeskView {
             </div>
             <div class="window__glass ${eventsToday(s).some((e) => e.kind === 'manifestacion' && e.done) ? 'cracked' : ''}">
               ${this.backWallHTML()}
-              ${applicant && !(cur?.detained && this.jailPhase !== 'drop') ? `<div class="person ${entering ? 'enter' : ''} ${cur?.stamped ? `mood-${cur.stamped}` : ''} ${cur?.detained ? 'caged' : ''}" data-person data-k="photo" data-v="${esc(lookKey(applicant.look))}">${portraitSVG(applicant)}${this.isMafiaContact() ? CLAVEL : ''}</div>` : cur?.detained ? '' : '<div class="window__empty">— Cerrado al público —<br><small>Pulse «Siguiente»</small></div>'}
+              ${applicant && !(cur?.detained && this.jailPhase !== 'drop') ? `<div class="person ${entering ? 'enter' : ''} ${cur?.stamped ? `mood-${cur.stamped}` : ''} ${cur?.detained ? 'caged' : ''} ${this.docStamp === 'FALSO' ? 'nervous' : ''}" data-person data-k="photo" data-v="${esc(lookKey(applicant.look))}">${portraitSVG(applicant)}${this.isMafiaContact() ? CLAVEL : ''}</div>` : cur?.detained ? '' : '<div class="window__empty">— Cerrado al público —<br><small>Pulse «Siguiente»</small></div>'}
               ${cur?.detained ? this.jailHTML() : ''}
               ${this.kissAt ? `<i class="kiss kiss--stay" style="left:${this.kissAt.x}%;top:${this.kissAt.y}%">💋</i>` : ''}
               ${this.liftJail ? `<div class="jail jail--lift"><div class="jail__bars">${'<i></i>'.repeat(11)}</div></div>` : ''}
@@ -347,6 +356,11 @@ export class DeskView {
     if (entering) this.scheduleMicro();
     this.scheduleDelivery();
     this.landItems();
+    if (this.walker && !this.walker.el.isConnected) {
+      const w = this.walker;
+      w.el.style.animationDelay = `${-(performance.now() - w.t0) / 1000}s`;
+      this.root.querySelector('.queue')?.append(w.el);
+    }
     this.cursor = this.root.querySelector('.stamp-cursor');
     if (this.cursor) this.cursor.style.transform = `translate(${this.pointer.x - 32}px, ${this.pointer.y - 70}px)`;
     const log = this.root.querySelector('.dialog');
@@ -495,11 +509,38 @@ export class DeskView {
   }
 
   /** Cómo se lo toma al sellar: besos al cristal, saltos, golpes, lloros. */
+  /** Alguien cruza el pasillo por detrás de la cola: el conserje, un mensajero, un niño con globo… */
+  private passerby(): void {
+    const q = this.root.querySelector<HTMLElement>('.queue');
+    if (!q || reducedMotion() || q.querySelector('.qpass')) return;
+    const WHO: { look: Look; prop: string; cls: string; tag?: string }[] = [
+      { look: { skin: '#c99a73', hair: '#555', shirt: '#4a6a8a', hairStyle: 'short', outfit: 'apron', age: 2 }, prop: '🧹', cls: 'slow', tag: 'CONSERJE' },
+      { look: { skin: '#f0c7a6', hair: '#2a1d14', shirt: '#e0a21f', hairStyle: 'short', accessory: 'cap', accent: '#b3261e' }, prop: '📦', cls: 'fast' },
+      { look: { skin: '#e3b796', hair: '#bbb', shirt: '#7a4a6a', hairStyle: 'perm', age: 2, accessory: 'pearls' }, prop: '🛒', cls: 'slow' },
+      { look: { skin: '#8a5a3c', hair: '#111', shirt: '#3c8a5a', hairStyle: 'curly', age: 0 }, prop: '🎈', cls: 'kid' },
+      { look: { skin: '#f0c7a6', hair: '#6a4a2a', shirt: '#f4f1e6', hairStyle: 'slick', outfit: 'tie', glasses: 'square' }, prop: '☕', cls: '', tag: 'JEFATURA' },
+      { look: { skin: '#e3b796', hair: '#111', shirt: '#1d2a44', hairStyle: 'short', outfit: 'tee' }, prop: '🔦', cls: 'slow', tag: 'SEGURIDAD' },
+      { look: { skin: '#6b4430', hair: '#111', shirt: '#b3261e', hairStyle: 'dreads', accessory: 'headphones' }, prop: '🛴', cls: 'fast' },
+      { look: { skin: '#f0c7a6', hair: '#c9a227', shirt: '#2f5d7a', hairStyle: 'ponytail', outfit: 'scrubs' }, prop: '📋', cls: '' },
+    ];
+    const w = WHO[Math.floor(Math.random() * WHO.length)];
+    const ltr = Math.random() < 0.5;
+    const el = document.createElement('div');
+    el.className = `qfig qpass qpass--${w.cls || 'mid'} ${ltr ? 'qpass--ltr' : 'qpass--rtl'}`;
+    el.innerHTML = `${queueFigureSVG(w.look, `p${Date.now()}`)}<i class="qpass__prop">${w.prop}</i>${w.tag ? `<b class="qguard__tag">${w.tag}</b>` : ''}`;
+    q.append(el);
+    this.walker = { el, t0: performance.now() };
+    // el conserje deja el suelo mojado un rato
+    if (w.tag === 'CONSERJE') setTimeout(() => { if (!q.isConnected) return; const sign = document.createElement('i'); sign.className = 'qwet'; sign.textContent = '⚠️'; sign.title = 'Suelo mojado'; sign.style.left = `${20 + Math.random() * 60}%`; q.append(sign); setTimeout(() => sign.remove(), 20000); }, 4000);
+    if (w.prop === '🛴') sfx.blip(300, 0.02);
+    setTimeout(() => { el.remove(); if (this.walker?.el === el) this.walker = null; }, 16000);
+  }
+
   /** La cola reacciona a lo que pasa en la ventanilla: aplausos, cabezas que niegan, sustos, impaciencia. */
   private queueReact(kind: 'yes' | 'no' | 'shock' | 'wait'): void {
     const q = this.root.querySelector<HTMLElement>('.queue');
     if (!q || reducedMotion()) return;
-    const figs = [...q.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in):not(.qfig--out):not(.qguard)')].filter((f) => !f.closest('.qarrest, .qchase, .qraid'));
+    const figs = [...q.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in):not(.qfig--out):not(.qguard):not(.qpass)')].filter((f) => !f.closest('.qarrest, .qchase, .qraid'));
     if (!figs.length) return;
     q.classList.remove('react-yes', 'react-no', 'react-shock', 'react-wait');
     void q.offsetWidth;
@@ -585,7 +626,7 @@ export class DeskView {
   /** Bocadillo en la cola. Si es un diálogo («… — …»), la respuesta la dice el de al lado, con su voz. */
   private bubble(f: HTMLElement, text: string, ms: number): void {
     const parts = text.split(' — ');
-    const figs = [...this.root.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in):not(.qguard)')];
+    const figs = [...this.root.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in):not(.qguard):not(.qpass)')];
     const at = figs.indexOf(f);
     const other = figs[at + 1] ?? figs[at - 1] ?? f;
     // cuanto más lejos de la ventanilla, más bajo se oye
@@ -614,7 +655,7 @@ export class DeskView {
 
   /** Bronca en la cola: insultos, golpes y Seguridad que se los lleva. La ventanilla pierde 10 minutos. */
   private startFight(): boolean {
-    const extras = [...this.root.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in):not([title])')];
+    const extras = [...this.root.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in):not(.qpass):not([title])')];
     if (extras.length < 2 || reducedMotion()) return false;
     const i = Math.floor(Math.random() * (extras.length - 1));
     const [a, b] = [extras[i], extras[i + 1]];
@@ -680,7 +721,7 @@ export class DeskView {
       setTimeout(() => { document.body.classList.remove('blackout'); sfx.lightsOn(); }, 22000);
     }
     if (kind === 'manifestacion') {
-      const figs = [...this.root.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in)')];
+      const figs = [...this.root.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in):not(.qpass)')];
       const chants = ['¡NI UN DECRETO MÁS!', '¡VENTANILLA, CÓMPLICE!', '¡QUE SE APLIQUE AL QUE LO FIRMA!', '¡SÍ SE PUEDE!'];
       figs.slice(0, 5).forEach((f, i) => setTimeout(() => this.bubble(f, chants[i % chants.length], 2400), i * 500));
       setTimeout(() => {
@@ -704,7 +745,7 @@ export class DeskView {
   /** El resto de sucesos del día: redadas, simulacros, palomas, goteras, la tele… */
   private runMoreEvents(kind: string, say: (t: string) => void): void {
     const q = this.root.querySelector<HTMLElement>('.queue');
-    const figs = () => [...this.root.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in):not(.qguard):not(.qcop):not([title])')];
+    const figs = () => [...this.root.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in):not(.qguard):not(.qcop):not(.qpass):not([title])')];
     const banner = (text: string, cls = '') => {
       const b = document.createElement('div');
       b.className = `event-banner ${cls}`;
@@ -894,7 +935,7 @@ export class DeskView {
       this.chatterTimer = window.setTimeout(() => {
         this.chatterTimer = 0;
         if (!this.root.isConnected) return;
-        const figs = [...this.root.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in)')];
+        const figs = [...this.root.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in):not(.qpass)')];
         const lines = DAYS[this.s.day].chatter;
         const free = !this.root.querySelector('.qbubble') && !this.root.querySelector('.qfig.fighting');
         if (figs.length && free) {
@@ -1786,7 +1827,7 @@ export class DeskView {
     q.append(group);
     group.addEventListener('animationend', (e) => { if (e.target === group) group.remove(); });
     // la cola mira y comenta
-    const figs = [...q.querySelectorAll<HTMLElement>('.qfig:not(.qcop):not(.qcuffed):not(.qfig--in)')];
+    const figs = [...q.querySelectorAll<HTMLElement>('.qfig:not(.qcop):not(.qcuffed):not(.qfig--in):not(.qpass)')];
     if (figs.length) setTimeout(() => {
       const f = figs[Math.floor(Math.random() * Math.min(4, figs.length))];
       if (f.isConnected) this.bubble(f, pick(['¡Hala! ¡Esposado!', 'Yo sabía que ese tenía cara de algo.', '¿Y por qué se lo llevan? — Por algo será. — Eso dicen siempre.', '¡Grábalo, grábalo!', 'Pobre hombre… o lo que sea.', 'Uno menos en la cola. — Qué bruto eres.']), 2600);
