@@ -3,13 +3,13 @@
 import { APPLICANTS, CAMPAIGN_DAYS, DAYS } from '../data/cases';
 import { ARTICLES, DECREES } from '../data/decrees';
 import { mafiaNote } from '../engine/tasks';
-import { bulletinToday, tasksToday } from '../engine/state';
+import { bulletinToday, DIFFICULTY, tasksToday, type Difficulty } from '../engine/state';
 import { appointmentById, consequences, dayIncome, dayNumber, endingOf, seenEndings, FIRE_DAY, FIRE_TOTAL, finalSavings, finesOfDay, firedReason, household, isEndless, offersFor, ownedBefore, savingsAtNight, summary, type GameState } from '../engine/state';
 import { ENDINGS, EPILOGUE, expensesFor } from '../data/story';
 import { artLabel } from '../engine/rules';
 import { esc, giftSVG, rich } from './paper';
 
-export function titleScreen(hasSave: boolean, canContinueLabel: string): string {
+export function titleScreen(hasSave: boolean, canContinueLabel: string, diff: Difficulty = 'normal'): string {
   return `
     <div class="flicker" aria-hidden="true"></div>
     <div class="screen title">
@@ -17,6 +17,7 @@ export function titleScreen(hasSave: boolean, canContinueLabel: string): string 
         <div class="title__stamp">REGISTRO DE ENTRADA</div>
         <h1>DECRETO<br>DE MAÑANA</h1>
         <p class="title__sub">Ayuntamiento de Valdemora · Ventanilla 4 · Ayudas al alquiler</p>
+        <div class="title__diff" role="radiogroup" aria-label="Dificultad">${(Object.keys(DIFFICULTY) as Difficulty[]).map((k) => `<button type="button" role="radio" aria-checked="${k === diff}" class="diff-btn diff-btn--${k} ${k === diff ? 'on' : ''}" data-act="diff" data-id="${k}"><b>${DIFFICULTY[k].label}</b><small>${DIFFICULTY[k].note}</small></button>`).join('')}</div>
         <div class="title__btns">
           <button type="button" class="big-btn" data-act="new">Modo historia</button>
           <button type="button" class="big-btn big-btn--endless" data-act="new-endless" title="Sin campaña: decretos y gente generados, hasta que aguante">Modo infinito ∞</button>

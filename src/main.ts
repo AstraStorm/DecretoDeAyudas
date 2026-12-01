@@ -5,7 +5,7 @@ import './v2.css';
 import './v3.css';
 import './v4.css';
 import { DAYS } from './data/cases';
-import { clearSave, evaluationContext, finishAudit, finishHome, load, newGame, nextDay, save, solve, startDay, type GameState } from './engine/state';
+import { clearSave, evaluationContext, finishAudit, finishHome, load, newGame, nextDay, save, solve, startDay, type Difficulty, type GameState } from './engine/state';
 import { DECREES } from './data/decrees';
 import { voices } from './ui/voice';
 import { music, type Mood } from './ui/music';
@@ -102,7 +102,7 @@ function playHome(): void {
 function showTitle(): void {
   sfx.stopHum();
   music.play('calle');
-  app.innerHTML = titleScreen(!!load(), continueLabel(load()));
+  app.innerHTML = titleScreen(!!load(), continueLabel(load()), diffPref());
 }
 
 function openMenu(): void {
@@ -111,12 +111,22 @@ function openMenu(): void {
   app.append(div.firstElementChild!);
 }
 
+const DIFF_KEY = 'decreto-de-manana.difficulty';
+function diffPref(): Difficulty {
+  try { const v = localStorage.getItem(DIFF_KEY); if (v === 'facil' || v === 'normal' || v === 'dificil') return v; } catch { /* nada */ }
+  return 'normal';
+}
+
 app.addEventListener('click', (e) => {
   const t = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
   if (!t) return;
   if (t.closest('.desk-screen')) return; // la ventanilla gestiona sus propios clics
   if (t.matches('button')) sfx.thunk();
   switch (t.dataset.act) {
+    case 'diff': {
+      try { localStorage.setItem(DIFF_KEY, t.dataset.id!); } catch { /* sin almacenamiento: se queda en normal */ }
+      return showTitle();
+    }
     case 'new':
     case 'new-endless': {
       // si hay partida guardada, pedir un segundo clic en vez de un diálogo del navegador
@@ -130,7 +140,7 @@ app.addEventListener('click', (e) => {
       }
       armedNew = false;
       clearSave();
-      state = newGame(undefined, t.dataset.act === 'new-endless');
+      state = newGame(undefined, t.dataset.act === 'new-endless', diffPref());
       save(state);
       return show();
     }

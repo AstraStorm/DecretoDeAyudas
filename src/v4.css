@@ -131,3 +131,25 @@
 @keyframes qpass-rtl { from { left: calc(100% + 20px); } to { left: -60px; } }
 .qwet { position: absolute; bottom: 6px; z-index: 3; font-size: 16px; font-style: normal; animation: pop 0.3s ease-out; }
 @media (prefers-reduced-motion: reduce) { .qpass { display: none; } }
+
+/* ------------------------------------------------------------ dificultad */
+.title__diff { display: flex; gap: 8px; justify-content: center; margin: 14px 0 6px; flex-wrap: wrap; }
+.diff-btn { display: grid; gap: 2px; min-width: 120px; padding: 8px 12px; border: 2px solid #8a7f6c; border-radius: 6px; background: #f4efdf; color: #333; cursor: pointer; font: 13px var(--mono); transition: transform 0.1s, background 0.15s; }
+.diff-btn small { font-size: 10px; opacity: 0.75; }
+.diff-btn:hover { transform: translateY(-1px); }
+.diff-btn.on { color: #fff; border-color: transparent; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.3); }
+.diff-btn--facil.on { background: #2f6b3a; }
+.diff-btn--normal.on { background: #2f5d7a; }
+.diff-btn--dificil.on { background: #b3261e; }
+.tb-diff { font-weight: 700; padding: 1px 8px; border-radius: 3px; color: #fff; }
+.tb-diff--facil { background: #2f6b3a; }
+.tb-diff--normal { background: #2f5d7a; }
+.tb-diff--dificil { background: #b3261e; }
+
+/* ------------------------------------------------------------ rendimiento: el pasillo no repinta el resto de la pantalla */
+.queue { contain: layout paint; }
+.qfig__svg { will-change: transform; }
+/* mientras alguien entra o sale de la ventanilla, la cola se queda quieta para que la animación vaya fluida */
+.office:has(.person.enter) .queue .qf-eyes, .office:has(.person.enter) .queue [class*="qf-idle"] *,
+.office:has(.person.leave) .queue .qf-eyes, .office:has(.person.leave) .queue [class*="qf-idle"] * { animation-play-state: paused !important; }
+.person { will-change: transform; }

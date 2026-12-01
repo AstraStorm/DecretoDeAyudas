@@ -4,7 +4,7 @@ import { APPLICANTS, DAYS, DOCS } from '../data/cases';
 import { ARTICLES, DECREES, DECREE_ORDER } from '../data/decrees';
 import {
   appointmentById, ask, bribeOf, dayNumber, eventsToday, hasEvent, setReason, bulletinId, bulletinToday, callNext, canCallNext, clockLabel, currentAssessment, detain, drawer, giveBack, giveItem, listen, ownedBefore, resolutionId, returnables, tasksToday, dayAppointments, evaluationContext, finesOfDay, isEndless, setBribe, setMissingDoc, setVerdict, tick, timeUp,
-  signatureFree, stamp, stampProblems, toggleArticle, variantOf, save, markDoc, type DocMark, type GameState,
+  signatureFree, DIFFICULTY, difficultyOf, stamp, stampProblems, toggleArticle, variantOf, save, markDoc, type DocMark, type GameState,
 } from '../engine/state';
 import { artLabel } from '../engine/rules';
 import { ECONOMY } from '../data/story';
@@ -186,8 +186,10 @@ export class DeskView {
       for (const id of [...s.current.docs, ...DAYS[s.day].deskDocs]) this.seenDocs.add(`${s.current.appointment}:${id}`);
       for (const [id, p] of Object.entries(s.current.open)) if (!p.folded) this.read.add(`${s.current.appointment}:${id}`);
     }
-    const clock = window.setInterval(() => {
-      if (!this.root.isConnected) return clearInterval(clock);
+    // el reloj corre más o menos deprisa según la dificultad
+    const clock = () => {
+      if (!this.root.isConnected) return;
+      window.setTimeout(clock, DIFFICULTY[difficultyOf(this.s)].ms);
       if (this.s.phase !== 'desk' || this.tutorial || document.querySelector('.overlay')) return;
       const closed = tick(this.s, 1);
       this.paintClock();
@@ -195,7 +197,8 @@ export class DeskView {
       for (const ev of eventsToday(this.s)) if (!ev.done && ev.at && (this.s.clock ?? 0) >= ev.at) { ev.done = true; save(this.s); this.runEvent(ev.kind); }
       if ((this.s.clock ?? 0) % 10 === 0) save(this.s);
       if (closed) this.closingTime();
-    }, 600);
+    };
+    window.setTimeout(clock, DIFFICULTY[difficultyOf(s)].ms);
     // gente que pasa por el pasillo de vez en cuando
     const stroll = () => {
       if (!this.root.isConnected) return;
@@ -262,6 +265,7 @@ export class DeskView {
         <div class="brand">DECRETO DE MAÑANA</div>
         <div class="tb-item">${isEndless(s) ? '<b class="tb-endless">∞</b> ' : ''}Día ${dayNumber(s)} · ${esc(day.dateLabel)}</div>
         <div class="tb-item">Vigente: <b>${esc(DECREES[day.decree].id.replace('D', 'Decreto '))}</b></div>
+        <div class="tb-item tb-diff tb-diff--${difficultyOf(s)}" title="${DIFFICULTY[difficultyOf(s)].note}">${DIFFICULTY[difficultyOf(s)].label}</div>
         <div class="tb-item ${signatureFree(s) ? '' : 'used'}" title="Una firma personal al día para los provisionales">✒ Firma personal: <b>${signatureFree(s) ? 'disponible' : 'gastada'}</b></div>
         <div class="tb-item tb-clock ${timeUp(s) ? 'closed' : (s.clock ?? 0) > 240 ? 'late' : ''}" title="La ventanilla cierra a las 14:00">🕘 <b data-clock>${clockLabel(s)}</b>${timeUp(s) ? ' · CERRADO' : ''}</div>
         <div class="tb-item">Atendidos: <b>${s.records.filter((r) => r.day === s.day).length}</b></div>
@@ -393,6 +397,8 @@ export class DeskView {
       const v = cur!.stamped!;
       setTimeout(() => this.stampReaction(v), 1500);
       if (this.printing.size) this.printOut();
+      // sus papeles vuelven por la ventanilla, uno a uno (la resolución se queda para sellarla a gusto)
+      setTimeout(() => returnables(this.s).filter((d) => d !== resolutionId(cur!.appointment)).forEach((d, i) => setTimeout(() => this.handBack(d), i * 200)), 1700);
       if (this.newGift) this.giftToWall();
     }
     // la boca se mueve mientras salen sus frases

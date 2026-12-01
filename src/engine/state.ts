@@ -147,9 +147,19 @@ export const canCallNext = (s: GameState) => !s.current || (!!s.current.stamped 
 
 export interface WallItem { kind: Gift['kind']; label: string; day: DayNum }
 
+export type Difficulty = 'facil' | 'normal' | 'dificil';
+/** Dificultad: cuánto dura un minuto del reloj (ms reales) y cuánto pesan las multas. */
+export const DIFFICULTY: Record<Difficulty, { label: string; ms: number; fine: number; note: string }> = {
+  facil: { label: 'Fácil', ms: 950, fine: 0.5, note: 'Más tiempo y multas a mitad' },
+  normal: { label: 'Normal', ms: 600, fine: 1, note: 'Como lo pensó Jefatura' },
+  dificil: { label: 'Difícil', ms: 400, fine: 1.5, note: 'Menos tiempo y multas más altas' },
+};
+export const difficultyOf = (s: GameState): Difficulty => s.difficulty ?? 'normal';
+
 export interface GameState {
   version: 2;
   seed: number;
+  difficulty?: Difficulty;
   day: DayNum;
   phase: 'morning' | 'desk' | 'audit' | 'home' | 'final' | 'over';
   /** Motivo del final de partida (madre ingresada, desahucio…). */
@@ -298,7 +308,13 @@ export function tick(s: GameState, minutes: number): boolean {
   return !before && timeUp(s);
 }
 
-export function newGame(seed = Math.floor(Math.random() * 1e9), endless = false): GameState {
+export function newGame(seed = Math.floor(Math.random() * 1e9), endless = false, difficulty: Difficulty = 'normal'): GameState {
+  const g = newGameInner(seed, endless);
+  g.difficulty = difficulty;
+  return g;
+}
+
+function newGameInner(seed: number, endless: boolean): GameState {
   resetGenerated();
   setEndlessStart(endless);
   if (endless) {
@@ -687,7 +703,7 @@ export interface IncomeLine { label: string; amount: number }
 /** Multa que le tocó a cada error del día, en orden (la primera es un aviso). */
 export function finesOfDay(s: GameState, day: DayNum): { appointment: string; amount: number; message: string }[] {
   const x = (s.events ?? []).some((e) => e.day === day && e.kind === 'vigilancia') ? 2 : 1;
-  return s.records.filter((r) => r.day === day && r.grade.result === 'error').map((r, k) => ({ appointment: r.appointment, amount: penaltyFor(k) * x, message: r.grade.message }));
+  return s.records.filter((r) => r.day === day && r.grade.result === 'error').map((r, k) => ({ appointment: r.appointment, amount: Math.round(penaltyFor(k) * x * DIFFICULTY[difficultyOf(s)].fine), message: r.grade.message }));
 }
 
 export function dayIncome(s: GameState, day: DayNum): { lines: IncomeLine[]; total: number } {
