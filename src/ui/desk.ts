@@ -138,6 +138,7 @@ export class DeskView {
   private stampFlash = false;
   private freshMark: string | null = null;
   private freshExtra = false;
+  private waitTimer = 0;
   /** Animaciones que solo deben verse una vez. */
   private shownAppt = '';
   private shownLines = 0;
@@ -494,7 +495,31 @@ export class DeskView {
   }
 
   /** Cómo se lo toma al sellar: besos al cristal, saltos, golpes, lloros. */
+  /** La cola reacciona a lo que pasa en la ventanilla: aplausos, cabezas que niegan, sustos, impaciencia. */
+  private queueReact(kind: 'yes' | 'no' | 'shock' | 'wait'): void {
+    const q = this.root.querySelector<HTMLElement>('.queue');
+    if (!q || reducedMotion()) return;
+    const figs = [...q.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in):not(.qfig--out):not(.qguard)')].filter((f) => !f.closest('.qarrest, .qchase, .qraid'));
+    if (!figs.length) return;
+    q.classList.remove('react-yes', 'react-no', 'react-shock', 'react-wait');
+    void q.offsetWidth;
+    q.classList.add(`react-${kind}`);
+    const EMO = { yes: ['👏', '🙌', '😊', '👏', '🥲'], no: ['😟', '🙄', '😬', '😔', '🤦'], shock: ['😱', '😨', '😮', '📱', '😳'], wait: ['😤', '⌚', '🥱', '😩', '💤'] }[kind];
+    const n = Math.min(figs.length, kind === 'shock' ? 5 : 3);
+    const pool = [...figs].sort(() => Math.random() - 0.5).slice(0, n);
+    pool.forEach((f, i) => setTimeout(() => {
+      const e = document.createElement('i');
+      e.className = 'qemo';
+      e.textContent = EMO[Math.floor(Math.random() * EMO.length)];
+      f.append(e);
+      setTimeout(() => e.remove(), 2200);
+    }, i * 220));
+    if (kind === 'yes' && Math.random() < 0.5) setTimeout(() => sfx.blip(900, 0.03), 200);
+    setTimeout(() => q.classList.remove(`react-${kind}`), kind === 'wait' ? 4200 : 3000);
+  }
+
   private stampReaction(v: Verdict): void {
+    this.queueReact(v === 'NO' ? 'no' : 'yes');
     const person = this.root.querySelector<HTMLElement>('[data-person]');
     const glass = this.root.querySelector<HTMLElement>('.window__glass');
     if (!person || !glass || reducedMotion() || this.s.current?.detained) return;
@@ -1357,6 +1382,7 @@ export class DeskView {
         sfx.alarm();
         setTimeout(() => sfx.alarm(), 300);
         sfx.siren();
+        this.queueReact('shock');
         setTimeout(() => sfx.clang(), 380);
         sfx.steps(6, 0.12);
         this.inspecting = false;
@@ -1771,6 +1797,7 @@ export class DeskView {
   private policeChase(look: Look): void {
     const q = this.root.querySelector<HTMLElement>('.queue');
     if (!q) return;
+    this.queueReact('shock');
     sfx.siren();
     const run = document.createElement('div');
     run.className = 'qchase';
@@ -1792,7 +1819,14 @@ export class DeskView {
   /** De vez en cuando la persona hace algo mientras usted mira sus papeles. */
   private scheduleMicro(): void {
     clearTimeout(this.microTimer);
+    clearTimeout(this.waitTimer);
     const cur = this.s.current;
+    if (cur && !cur.stamped) {
+      // si tarda mucho con alguien, la cola se impacienta (y vuelve a impacientarse)
+      const a0 = cur.appointment;
+      const nag = (ms: number) => { this.waitTimer = window.setTimeout(() => { const c = this.s.current; if (!c || c.appointment !== a0 || c.stamped) return; if (!this.tutorial && !document.querySelector('.overlay')) this.queueReact('wait'); nag(40000); }, ms); };
+      nag(55000);
+    }
     if (!cur || cur.stamped || reducedMotion() || Math.random() > 0.6) return;
     const appt = cur.appointment;
     this.microTimer = window.setTimeout(() => {
