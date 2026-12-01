@@ -115,18 +115,20 @@ app.addEventListener('click', (e) => {
   if (t.closest('.desk-screen')) return; // la ventanilla gestiona sus propios clics
   if (t.matches('button')) sfx.thunk();
   switch (t.dataset.act) {
-    case 'new': {
+    case 'new':
+    case 'new-endless': {
       // si hay partida guardada, pedir un segundo clic en vez de un diálogo del navegador
       const saved = load();
       if (saved && saved.phase !== 'final' && saved.phase !== 'over' && !armedNew) {
         armedNew = true;
+        const label = t.textContent;
         t.textContent = 'Pulse otra vez: se borrará la partida actual';
-        setTimeout(() => { armedNew = false; if (t.isConnected) t.textContent = 'Nueva partida'; }, 3500);
+        setTimeout(() => { armedNew = false; if (t.isConnected) t.textContent = label; }, 3500);
         return;
       }
       armedNew = false;
       clearSave();
-      state = newGame();
+      state = newGame(undefined, t.dataset.act === 'new-endless');
       save(state);
       return show();
     }

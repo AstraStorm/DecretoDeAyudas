@@ -6,6 +6,7 @@ import type { AddressInfo, Applicant, Appointment, DaySetup, DocDef } from '../e
 import { bp, envelope, eviction, familyBook, idCard, padron, payslip } from './docs';
 import { CAMEO_ADDRESSES, CAMEO_APPLICANTS, CAMEO_APPOINTMENTS, CAMEO_DOCS } from './cameos';
 import { CAMEO2_ADDRESSES, CAMEO2_APPLICANTS, CAMEO2_APPOINTMENTS, CAMEO2_DOCS } from './cameos2';
+import { CAMEO3_ADDRESSES, CAMEO3_APPLICANTS, CAMEO3_APPOINTMENTS, CAMEO3_DOCS } from './cameos3';
 
 export const ADDRESSES: Record<string, AddressInfo> = {
   'c-sauce-7': { id: 'c-sauce-7', label: 'C/ del Sauce, 7, 3º B' },
@@ -616,3 +617,7 @@ Object.assign(ADDRESSES, CAMEO2_ADDRESSES);
 Object.assign(APPLICANTS, CAMEO2_APPLICANTS);
 for (const d of CAMEO2_DOCS) DOCS[d.id] = d;
 APPOINTMENTS.push(...CAMEO2_APPOINTMENTS);
+Object.assign(ADDRESSES, CAMEO3_ADDRESSES);
+Object.assign(APPLICANTS, CAMEO3_APPLICANTS);
+for (const d of CAMEO3_DOCS) DOCS[d.id] = d;
+APPOINTMENTS.push(...CAMEO3_APPOINTMENTS);

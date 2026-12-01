@@ -100,3 +100,39 @@ export function taskLines(tasks: Task[], appt: string, applicant: (a: string) =>
 export function mafiaStamped(t: Task, verdict: Verdict): boolean {
   return t.kind === 'mafia-yes' ? verdict !== 'NO' : t.kind === 'mafia-no' ? verdict === 'NO' : true;
 }
+
+// ------------------------------------------------------------------ busca y captura
+
+export interface WantedFace { name: string; look: import('./types').Look; crime: string; appt?: string }
+export interface Bulletin { day: DayNum; faces: WantedFace[]; /** Cita del buscado que vendrá hoy (si viene). */ appt?: string }
+
+const CRIMES = [
+  'Estafa con pisos turísticos sin licencia', 'Robo de cable de cobre en la vía del tren', 'Fuga del centro penitenciario de Valdemora',
+  'Impago de 37 multas de la ORA', 'Venta de décimos de lotería falsos', 'Falsificación de DNI en serie', 'Tráfico de jamones robados',
+  'Estafa piramidal de batidos «detox»', 'Agresión a un árbitro de regional', 'Robo de la caja de la cofradía', 'Okupación del chalé del concejal',
+];
+
+/**
+ * Cartel de la Policía Local: uno de los buscados vendrá hoy a la ventanilla
+ * (alguien de la gente de la calle) y los demás son de relleno.
+ */
+export function planBulletin(seed: number, day: DayNum, appts: string[], others: { name: string; look: import('./types').Look }[]): Bulletin | null {
+  const r = rng(seed * 17 + day * 7907);
+  if (day < 2 || r() > 0.85) return null;
+  const street = appts.slice(0, 6).filter((a) => a.startsWith('g'));
+  if (!street.length) return null;
+  const appt = street[Math.floor(r() * street.length)];
+  const ap = APPLICANTS[appointmentApplicant(appt)];
+  const faces: WantedFace[] = [{ name: ap.name, look: ap.look, crime: CRIMES[Math.floor(r() * CRIMES.length)], appt }];
+  const pool = others.filter((o) => o.name !== ap.name);
+  for (let i = 0; i < 2 && pool.length; i++) {
+    const o = pool.splice(Math.floor(r() * pool.length), 1)[0];
+    faces.push({ name: o.name, look: o.look, crime: CRIMES[Math.floor(r() * CRIMES.length)] });
+  }
+  // el orden del cartel, al azar
+  faces.sort(() => r() - 0.5);
+  return { day, faces, appt };
+}
+
+/** Quién es el titular de una cita generada (g{día}p{n} / g{día}x{n}): su propio id. */
+const appointmentApplicant = (appt: string) => appt;

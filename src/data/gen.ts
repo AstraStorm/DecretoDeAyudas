@@ -641,6 +641,9 @@ function generateEndlessDay(seed: number, n: number): void {
 
   const appts: Appointment[] = [];
   const opt: GenOptions = { day: n, date, decreeId: did, registry };
+  // algún personaje con historia que aún no ha salido se deja caer por la ventanilla
+  const loose = APPOINTMENTS.filter((a) => a.id.startsWith('c-') && a.day === 0);
+  for (let k = r() < 0.7 ? 1 : 2; k > 0 && loose.length; k--) loose.splice(Math.floor(r() * loose.length), 1)[0].day = n;
   for (let i = 0; i < 7; i++) appts.push(generatePerson(r, `g${n}p${i}`, opt));
   if (registry) {
     DOCS[`g${n}-registro`] = {
@@ -715,6 +718,9 @@ function ensureDays(seed: number, upTo: number): void {
 }
 
 const STORY_APPTS = new Set(APPOINTMENTS.map((a) => a.id));
+/** Partida empezada directamente en modo infinito: los personajes sueltos se guardan para esos días. */
+let endlessStart = false;
+export function setEndlessStart(on: boolean): void { endlessStart = on; }
 /** Día original de cada cita fija (los personajes sueltos empiezan en 0: sin día). */
 const ORIGINAL_DAY = new Map(APPOINTMENTS.map((a) => [a.id, a.day]));
 
@@ -740,7 +746,7 @@ function castForSeed(seed: number): void {
   for (const [who, as] of arcs) if (!kept.has(who)) for (const a of as) a.day = 0;
   // personajes sueltos (los colegas y los demás): unos seis por partida, cada uno en un día al azar
   const loose = APPOINTMENTS.filter((a) => a.id.startsWith('c-')).map((a) => ({ a, k: r() })).sort((x, y) => x.k - y.k).map((x) => x.a);
-  loose.forEach((a, i) => { a.day = i < 6 ? 1 + Math.floor(r() * CAMPAIGN_DAYS) : 0; });
+  loose.forEach((a, i) => { a.day = i < 8 && !endlessStart ? 1 + Math.floor(r() * CAMPAIGN_DAYS) : 0; });
 }
 const STORY_DAYS = new Set(Object.keys(DAYS).map(Number));
 

@@ -3,8 +3,8 @@
 import { APPLICANTS, CAMPAIGN_DAYS, DAYS } from '../data/cases';
 import { ARTICLES, DECREES } from '../data/decrees';
 import { mafiaNote } from '../engine/tasks';
-import { tasksToday } from '../engine/state';
-import { appointmentById, consequences, dayIncome, FIRE_DAY, FIRE_TOTAL, finalSavings, finesOfDay, firedReason, household, isEndless, offersFor, ownedBefore, savingsAtNight, summary, type GameState } from '../engine/state';
+import { bulletinToday, tasksToday } from '../engine/state';
+import { appointmentById, consequences, dayIncome, dayNumber, FIRE_DAY, FIRE_TOTAL, finalSavings, finesOfDay, firedReason, household, isEndless, offersFor, ownedBefore, savingsAtNight, summary, type GameState } from '../engine/state';
 import { EPILOGUE, expensesFor } from '../data/story';
 import { artLabel } from '../engine/rules';
 import { esc, giftSVG, rich } from './paper';
@@ -19,6 +19,7 @@ export function titleScreen(hasSave: boolean, canContinueLabel: string): string 
         <p class="title__sub">Ayuntamiento de Valdemora · Ventanilla 4 · Ayudas al alquiler</p>
         <div class="title__btns">
           <button type="button" class="big-btn" data-act="new">Nueva partida</button>
+          <button type="button" class="big-btn big-btn--endless" data-act="new-endless" title="Sin campaña: decretos y gente generados, hasta que aguante">Modo infinito ∞</button>
           <button type="button" class="big-btn big-btn--alt" data-act="continue" ${hasSave ? '' : 'disabled'}>Continuar${hasSave ? ` <small>${esc(canContinueLabel)}</small>` : ''}</button>
         </div>
         <p class="title__note">Cinco días de decretos. Después, los que hagan falta.<br>Hoy cobran los de aquí. Mañana, quien diga el Gobierno.</p>
@@ -36,18 +37,23 @@ export function morningScreen(s: GameState): string {
       <div class="morning__grid">
       <div class="paper-news">
         <div class="news__name">${esc(ev.paper)}</div>
-        <div class="news__date">${esc(day.dateLabel)} · 1 € · ${isEndless(s) ? `Día ${s.day}` : `Edición ${s.day}`}</div>
+        <div class="news__date">${esc(day.dateLabel)} · 1 € · ${isEndless(s) ? `Día ${dayNumber(s)}` : `Edición ${s.day}`}</div>
         <h2 class="news__head">${esc(ev.headline)}</h2>
         <p class="news__sub">${esc(ev.sub)}</p>
         <div class="news__small">${ev.small.map((t) => `<p>${esc(t)}</p>`).join('')}</div>
       </div>
+      ${(() => {
+        const b = bulletinToday(s);
+        if (!b) return '';
+        return `<div class="police-note"><div class="police-note__head">🚨 Policía Local · aviso a ventanillas</div><p>Hoy buscamos a: <b>${b.faces.map((f) => esc(f.name)).join(', ')}</b>. Tiene el cartel con sus caras en la mesa. Si se presenta alguno, pulse DETENER.</p><p class="police-note__jefa">Nota de Jefatura a lápiz: «Y si ve a alguien con pinta sospechosa, ya sabe. No hace falta que lo pongamos por escrito.»</p></div>`;
+      })()}
       ${(() => {
         const t = tasksToday(s).find((x) => x.kind !== 'deliver');
         if (!t) return '';
         return `<div class="mafia-note"><div class="mafia-note__flower">🌹</div><div class="mafia-note__head">Nota sin remite, metida bajo tu puerta</div>${mafiaNote(t, (a) => appointmentById(a).applicant, s.mafiaRefused ?? 0).map((l) => `<p>${esc(l)}</p>`).join('')}</div>`;
       })()}
       <div class="memo">
-        <div class="memo__head">DÍA ${s.day} · ${esc(day.dateLabel.toUpperCase())}</div>
+        <div class="memo__head">DÍA ${dayNumber(s)} · ${esc(day.dateLabel.toUpperCase())}</div>
         ${day.morning.map((t) => `<p>${esc(t)}</p>`).join('')}
         <div class="circular">${day.memo.map((t, i) => (i === 0 ? `<div class="circular__head">${esc(t)}</div>` : `<p>${esc(t)}</p>`)).join('')}</div>
         <div class="memo__decree">
@@ -76,7 +82,7 @@ export function auditScreen(s: GameState): string {
     <div class="flicker" aria-hidden="true"></div>
     <div class="screen audit">
       <div class="report" style="--after:${(0.7 + recs.length * 0.45).toFixed(2)}s">
-        <div class="report__head">AUDITORÍA · DÍA ${s.day} <span>${esc(DAYS[s.day].dateLabel)}</span></div>
+        <div class="report__head">AUDITORÍA · DÍA ${dayNumber(s)} <span>${esc(DAYS[s.day].dateLabel)}</span></div>
         <table class="audit-table">
           <thead><tr><th>Exp.</th><th>Solicitante</th><th>Resolución</th><th>Resultado</th><th>Observaciones</th></tr></thead>
           <tbody>
@@ -171,10 +177,10 @@ export function overScreen(s: GameState): string {
     <div class="flicker" aria-hidden="true"></div>
     <div class="screen final over">
       <div class="report report--final">
-        <div class="report__head">FIN DE LA PARTIDA <span>Día ${s.day}</span></div>
+        <div class="report__head">FIN DE LA PARTIDA <span>Día ${dayNumber(s)}</span></div>
         <p class="epilogue epilogue--over">${esc(s.over ?? '')}</p>
         <div class="kpis">
-          <div class="kpi" style="--i:0;--gap:0.2s"><b data-count="${s.day}">${s.day}</b><span>Días en la ventanilla</span></div>
+          <div class="kpi" style="--i:0;--gap:0.2s"><b data-count="${dayNumber(s)}">${dayNumber(s)}</b><span>Días en la ventanilla</span></div>
           <div class="kpi" style="--i:1;--gap:0.2s"><b data-count="${sum.cases}">${sum.cases}</b><span>Expedientes (${sum.cases ? Math.round((ok / sum.cases) * 100) : 0} % correctos)</span></div>
           <div class="kpi" style="--i:2;--gap:0.2s"><b data-count="${sum.paid}" data-suffix=" €">${sum.paid} €</b><span>Ayudas pagadas</span></div>
           <div class="kpi" style="--i:3;--gap:0.2s"><b data-count="${s.wall.length}">${s.wall.length}</b><span>Regalos en la pared</span></div>
@@ -205,7 +211,7 @@ export function homeScreen(s: GameState): string {
     <div class="flicker" aria-hidden="true"></div>
     <div class="screen home">
       <div class="report report--home">
-        <div class="report__head">CASA · NOCHE DEL DÍA ${s.day} <span>Piso de 38 m² · 3º sin ascensor</span></div>
+        <div class="report__head">CASA · NOCHE DEL DÍA ${dayNumber(s)} <span>Piso de 38 m² · 3º sin ascensor</span></div>
         <p class="home__line">${esc(DAYS[s.day].homeLine)}</p>
         ${familyHTML(s)}
         <table class="ledger">

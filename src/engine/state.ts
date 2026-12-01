@@ -1,12 +1,12 @@
 // Estado de la partida y acciones. Todo se guarda en localStorage tras cada
 // acción. La gente generada sale de la semilla, así que no hace falta guardarla.
 import { APPLICANTS, APPOINTMENTS, CAMPAIGN_DAYS, DAYS, DOCS } from '../data/cases';
-import { ensureWorld, resetGenerated } from '../data/gen';
+import { ensureWorld, resetGenerated, setEndlessStart } from '../data/gen';
 import { CUOTA_TELE, ECONOMY, expensesFor, penaltyFor, PRIMA_BANDERA, SHOP, type Offer } from '../data/story';
 import { grade, type Grade } from './audit';
 import { assess, bestVerdict, collectFacts, VERDICT_RANK, type Assessment } from './rules';
 import type { Appointment, CaseVariant, DayNum, Declaration, Gift, HistoryCondition, Verdict } from './types';
-import { mafiaStamped, planTasks, taskLines, type Task } from './tasks';
+import { mafiaStamped, planBulletin, planTasks, taskLines, type Bulletin, type Task } from './tasks';
 
 const SAVE_KEY = 'decreto-de-manana.save.v2';
 export const AID = 200;
@@ -34,6 +34,8 @@ export interface CaseRecord {
   grade: Grade;
   /** Sobre: cuánto, si era falso y si se lo quedó. */
   bribe?: { amount: number; fake: boolean; kept: boolean };
+  /** Lo detuvo en vez de resolver (busca y captura). */
+  detained?: boolean;
 }
 
 export interface Current {
@@ -58,6 +60,8 @@ export interface Current {
   bribe?: 'kept' | 'returned';
   /** Papeles ya devueltos a la persona por la ventanilla. */
   returned?: string[];
+  /** Detenido: sus papeles se quedan para la Policía. */
+  detained?: boolean;
 }
 
 /** Id del papel de resolución que sale al sellar. */
@@ -67,6 +71,7 @@ export const resolutionId = (appointment: string) => `res-${appointment}`;
 export function returnables(s: GameState): string[] {
   const cur = s.current;
   if (!cur?.stamped) return [];
+  if (cur.detained) return []; // sus papeles se quedan para la Policía
   return Object.keys(cur.open).filter((id) => cur.docs.includes(id) || id === resolutionId(cur.appointment));
 }
 
@@ -112,6 +117,10 @@ export interface GameState {
   mafiaRefused?: number;
   /** Dónde ha dejado en la mesa los objetos que le han dado para otros. */
   itemPos?: Record<string, { x: number; y: number }>;
+  /** Carteles de busca y captura de cada día. */
+  bulletins?: Bulletin[];
+  /** Primer día jugado (6 si se empezó directamente en modo infinito). */
+  startDay?: DayNum;
 }
 
 const applicantOf = (appt: string) => appointmentById(appt)?.applicant ?? '';
@@ -119,7 +128,42 @@ const applicantOf = (appt: string) => appointmentById(appt)?.applicant ?? '';
 /** Reparte los encargos del día (por la mañana, para que la nota de la Familia llegue antes de abrir). */
 export function planDay(s: GameState): void {
   s.tasks = (s.tasks ?? []).filter((t) => t.day !== s.day);
-  s.tasks.push(...planTasks(s.seed, s.day, dayAppointments(s.day).map((a) => a.id)));
+  const appts = dayAppointments(s.day).map((a) => a.id);
+  s.tasks.push(...planTasks(s.seed, s.day, appts));
+  // la Policía busca a alguien (uno de ellos vendrá hoy)
+  const today = new Set(dayAppointments(s.day).map((a) => a.applicant));
+  const others = Object.values(APPLICANTS).filter((a) => a.generated && !today.has(a.id)).map((a) => ({ name: a.name, look: a.look }));
+  s.bulletins = (s.bulletins ?? []).filter((b) => b.day !== s.day);
+  const b = planBulletin(s.seed, s.day, appts.filter((id) => !(s.tasks ?? []).some((t) => t.to === id || t.from === id)), others);
+  if (b) s.bulletins.push(b);
+  registerBulletin(s);
+}
+
+/** Cartel del día (en la mesa, como un papel más). */
+export const bulletinToday = (s: GameState) => (s.bulletins ?? []).find((b) => b.day === s.day);
+export const bulletinId = (day: DayNum) => `busca-${day}`;
+export function registerBulletin(s: GameState): void {
+  const b = bulletinToday(s);
+  if (b) DOCS[bulletinId(s.day)] = { id: bulletinId(s.day), type: 'busca', title: 'Busca y captura · Policía Local', lines: [], faces: b.faces };
+}
+
+/** Detiene a quien está en la ventanilla en vez de resolver. Acierta si estaba en busca y captura. */
+export function detain(s: GameState): Grade | null {
+  const cur = s.current;
+  if (!cur || cur.stamped) return null;
+  const a = appointmentById(cur.appointment);
+  const name = APPLICANTS[a.applicant].name;
+  const b = bulletinToday(s);
+  const face = b?.faces.find((f) => f.appt === a.id);
+  const g: Grade = face
+    ? { result: 'ok', message: `Detenido: ${name}, en busca y captura por «${face.crime}».`, articles: [] }
+    : { result: 'error', message: `Detención ilegal: ${name} no estaba en busca y captura. La Policía le ruega que deje de detener a gente «por su aspecto».`, articles: [] };
+  s.records.push({ appointment: a.id, applicant: a.applicant, day: s.day, mode: 'application', verdict: 'NO', attached: [], signature: false, decree: DAYS[s.day].decree, grade: g, detained: true });
+  cur.stamped = 'NO';
+  cur.detained = true;
+  cur.log.push({ who: 'sys', text: face ? `🚨 Seguridad se lleva a ${name}. La Policía Local ya viene de camino.` : `🚨 Seguridad se lleva a ${name}, que no entiende nada. Medio pasillo le está grabando.` });
+  save(s);
+  return g;
 }
 
 export const tasksToday = (s: GameState) => (s.tasks ?? []).filter((t) => t.day === s.day);
@@ -152,8 +196,17 @@ export function tick(s: GameState, minutes: number): boolean {
   return !before && timeUp(s);
 }
 
-export function newGame(seed = Math.floor(Math.random() * 1e9)): GameState {
+export function newGame(seed = Math.floor(Math.random() * 1e9), endless = false): GameState {
   resetGenerated();
+  setEndlessStart(endless);
+  if (endless) {
+    // directamente al modo infinito: los días de campaña no se juegan
+    const day = CAMPAIGN_DAYS + 1;
+    ensureWorld(seed, day);
+    const s: GameState = { version: 2, seed, day, startDay: day, phase: 'morning', queue: 0, records: [], payments: [], provisionals: [], debts: [], signatures: {}, home: [], wall: [], clock: 0, extra: {} };
+    planDay(s);
+    return s;
+  }
   ensureWorld(seed, 1);
   return { version: 2, seed, day: 1, phase: 'morning', queue: 0, records: [], payments: [], provisionals: [], debts: [], signatures: {}, home: [], wall: [], clock: 0, extra: {} };
 }
@@ -166,7 +219,10 @@ export function load(): GameState | null {
     if (s.version !== 2) return null;
     s.wall ??= [];
     s.extra ??= {};
+    resetGenerated();
+    setEndlessStart((s.startDay ?? 1) > CAMPAIGN_DAYS);
     ensureWorld(s.seed, s.day, s.extra);
+    registerBulletin(s);
     return s;
   } catch {
     return null;
@@ -190,6 +246,8 @@ export function clearSave(): void {
 }
 
 export const isEndless = (s: GameState) => s.day > CAMPAIGN_DAYS;
+/** Número de día que se enseña (en una partida infinita desde cero, se cuenta desde 1). */
+export const dayNumber = (s: GameState) => s.day - ((s.startDay ?? 1) - 1);
 
 // ------------------------------------------------------------------ consultas
 
@@ -402,7 +460,8 @@ export function stamp(s: GameState): Grade | null {
   const verdict = cur.verdict!;
   // ya no se citan artículos: el provisional siempre deja pendiente el padrón
   if (verdict === 'PROV') cur.missingDoc = 'padron';
-  const g = grade({ verdict, attached: cur.attached, missingDoc: cur.missingDoc }, known, alternatives, v.mode, (ctx.prov?.extensions ?? 0) < 1);
+  const wanted = bulletinToday(s)?.faces.find((f) => f.appt === a.id);
+  const g: Grade = wanted ? { result: 'error', message: `Dejó marchar a ${APPLICANTS[a.applicant].name}, en busca y captura por «${wanted.crime}». Había que detenerlo.`, articles: [] } : grade({ verdict, attached: cur.attached, missingDoc: cur.missingDoc }, known, alternatives, v.mode, (ctx.prov?.extensions ?? 0) < 1);
 
   const signature = verdict === 'PROV';
   if (signature) s.signatures[s.day] = a.id;
@@ -486,7 +545,9 @@ export function dayIncome(s: GameState, day: DayNum): { lines: IncomeLine[]; tot
   const fines = finesOfDay(s, day);
   for (const r of s.records.filter((x) => x.day === day)) {
     const name = APPLICANTS[r.applicant].name.split(' ')[0];
-    if (r.mode === 'application' && r.verdict === 'NO') {
+    if (r.detained) {
+      lines.push(r.grade.result === 'ok' ? { label: `Recompensa de la Policía Local · ${name}`, amount: 60 } : { label: `Multa por detención ilegal · ${name}`, amount: -40 });
+    } else if (r.mode === 'application' && r.verdict === 'NO') {
       lines.push({ label: `Prima Antifraude · denegación a ${name}`, amount: ECONOMY.bonusDenial });
       if (bornAbroad(r.applicant)) lines.push({ label: `Complemento de Integración Preferente · ${name} nació fuera`, amount: ECONOMY.bonusForeign });
     }
@@ -541,7 +602,7 @@ export function lotteryPrize(s: GameState, day: DayNum): number {
 /** Ahorros al llegar a casa la noche de `day` (antes de pagar los gastos de esa noche). */
 export function savingsAtNight(s: GameState, day: DayNum): number {
   let money = ECONOMY.startSavings;
-  for (let d = 1; d <= day; d++) {
+  for (let d = s.startDay ?? 1; d <= day; d++) {
     money += dayIncome(s, d).total;
     if (d < day) money -= spent(s, d, s.home.find((h) => h.day === d)?.bought ?? []);
   }

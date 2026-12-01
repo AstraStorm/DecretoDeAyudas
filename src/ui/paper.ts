@@ -230,6 +230,14 @@ export function paperHTML(d: DocDef, owner?: Applicant): string {
     </div>`;
   }
 
+  if (d.type === 'busca') {
+    return `<div class="paper wanted" ${style}>
+      <div class="wanted__head"><span>POLICÍA LOCAL · VALDEMORA</span><b>BUSCA Y CAPTURA</b></div>
+      <div class="wanted__grid">${(d.faces ?? []).map((f) => `<div class="wanted__card">${fld('photo', lookKey(f.look), `<div class="wanted__photo">${portraitSVG({ id: f.name, name: f.name, household: '', address: '', look: f.look })}</div>`, 'data-block')}<div class="wanted__name">${fld('name', f.name, esc(f.name))}</div><div class="wanted__crime">${esc(f.crime)}</div></div>`).join('')}</div>
+      <div class="wanted__foot">Si alguno se presenta en la ventanilla: <b>no le atienda, DETÉNGALO</b>. Recompensa: 60 €.</div>
+    </div>`;
+  }
+
   if (d.type === 'resolucion') {
     const verdict = val(d, 'Resolución');
     const tone = /CONCEDIDA|CERRADO/.test(verdict) ? 'si' : /PROVISIONAL|PRORROGADO/.test(verdict) ? 'prov' : 'no';
@@ -278,7 +286,7 @@ export function closedHTML(d: DocDef, owner?: Applicant): string {
 
 export const DOC_ICON: Record<DocDef['type'], string> = {
   dni: '🪪', nomina: '💶', padron: '🏛', resguardo: '🧾', desahucio: '⚖', ficha: '🗂', familia: '📗',
-  carta: '✉', aviso: '⚠', registro: '📋', listado: '📜', nota: '📌', mojado: '💧', sobre: '💰', multa: '🖨', resolucion: '🗎',
+  carta: '✉', aviso: '⚠', registro: '📋', listado: '📜', nota: '📌', mojado: '💧', sobre: '💰', multa: '🖨', resolucion: '🗎', busca: '🚨',
 };
 
 /** Retrato plano tras el cristal de la ventanilla, con partes animables:

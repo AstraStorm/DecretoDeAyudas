@@ -92,7 +92,7 @@ export interface DocFacts {
 
 export type DocType =
   | 'dni' | 'nomina' | 'padron' | 'resguardo' | 'desahucio' | 'ficha' | 'familia' | 'carta' | 'aviso'
-  | 'registro' | 'listado' | 'nota' | 'mojado' | 'sobre' | 'multa' | 'resolucion';
+  | 'registro' | 'listado' | 'nota' | 'mojado' | 'sobre' | 'multa' | 'resolucion' | 'busca';
 
 export interface DocDef {
   id: string;
@@ -108,6 +108,8 @@ export interface DocDef {
   photo?: Look;
   /** Detalles visuales de la falsificación para el dibujo del papel. */
   tell?: 'tipex' | 'sinsello' | 'foto';
+  /** Cartel de busca y captura: caras, nombres y delitos. */
+  faces?: { name: string; look: Look; crime: string }[];
 }
 
 /** Tipos de documento que se pueden marcar como «pendiente» en un provisional. */

@@ -3,7 +3,7 @@
 import { APPLICANTS, DAYS, DOCS } from '../data/cases';
 import { ARTICLES, DECREES, DECREE_ORDER } from '../data/decrees';
 import {
-  appointmentById, ask, bribeOf, callNext, canCallNext, clockLabel, currentAssessment, drawer, giveBack, giveItem, ownedBefore, resolutionId, returnables, tasksToday, dayAppointments, evaluationContext, finesOfDay, isEndless, setBribe, setMissingDoc, setVerdict, tick, timeUp,
+  appointmentById, ask, bribeOf, dayNumber, bulletinId, bulletinToday, callNext, canCallNext, clockLabel, currentAssessment, detain, drawer, giveBack, giveItem, ownedBefore, resolutionId, returnables, tasksToday, dayAppointments, evaluationContext, finesOfDay, isEndless, setBribe, setMissingDoc, setVerdict, tick, timeUp,
   signatureFree, stamp, stampProblems, toggleArticle, variantOf, save, type GameState,
 } from '../engine/state';
 import { artLabel } from '../engine/rules';
@@ -216,7 +216,7 @@ export class DeskView {
       <div class="flicker" aria-hidden="true"></div>
       <header class="topbar">
         <div class="brand">DECRETO DE MAÑANA</div>
-        <div class="tb-item">${isEndless(s) ? '<b class="tb-endless">∞</b> ' : ''}Día ${s.day} · ${esc(day.dateLabel)}</div>
+        <div class="tb-item">${isEndless(s) ? '<b class="tb-endless">∞</b> ' : ''}Día ${dayNumber(s)} · ${esc(day.dateLabel)}</div>
         <div class="tb-item">Vigente: <b>${esc(DECREES[day.decree].id.replace('D', 'Decreto '))}</b></div>
         <div class="tb-item ${signatureFree(s) ? '' : 'used'}" title="Una firma personal al día para los provisionales">✒ Firma personal: <b>${signatureFree(s) ? 'disponible' : 'gastada'}</b></div>
         <div class="tb-item tb-clock ${timeUp(s) ? 'closed' : (s.clock ?? 0) > 240 ? 'late' : ''}" title="La ventanilla cierra a las 14:00">🕘 <b data-clock>${clockLabel(s)}</b>${timeUp(s) ? ' · CERRADO' : ''}</div>
@@ -269,7 +269,10 @@ export class DeskView {
               const who = APPLICANTS[appointmentById(m.to).applicant].name;
               return `<span class="mafia-chip" title="Nota de la Familia">🌹 ${m.kind === 'mafia-yes' ? 'SÍ al del clavel' : m.kind === 'mafia-no' ? `Denegar a ${esc(who)}` : 'Paquete → el del clavel'}</span>`;
             })()}
-            ${day.deskDocs.length ? `<span class="tray__sep">mesa:</span>${day.deskDocs.map((id) => this.trayItem(id)).join('')}` : ''}
+            ${(() => {
+              const desk = [...day.deskDocs, ...(bulletinToday(s) ? [bulletinId(s.day)] : [])];
+              return desk.length ? `<span class="tray__sep">mesa:</span>${desk.map((id) => this.trayItem(id)).join('')}` : '';
+            })()}
           </div>
           ${this.printerHTML()}
           ${cur ? `<button type="button" class="inspect-btn ${this.inspecting ? 'on' : ''}" data-act="inspect" title="Comparar datos de los papeles (barra espaciadora)">🔍 ${this.inspecting ? 'Inspeccionando… (Esc)' : 'Inspeccionar'}</button>` : ''}
@@ -605,7 +608,7 @@ export class DeskView {
     const today = DAYS[s.day].decree;
     const pages = this.bookPages(this.bookTab);
     this.bookPage = Math.min(this.bookPage, pages.length - 1);
-    const tabs = DECREE_ORDER.filter((id) => DECREES[id].day <= s.day).slice(-6);
+    const tabs = DECREE_ORDER.filter((id) => DECREES[id].day <= s.day && DECREES[id].day >= (s.startDay ?? 1)).slice(-6);
     return `
       <div class="book__tabs">${tabs.map((id) => `<button type="button" class="book__tab ${this.bookTab === id ? 'on' : ''}" data-act="tab" data-id="${id}">${id}${id === today ? ' ★' : ''}</button>`).join('')}</div>
       <div class="book__spread">
@@ -812,7 +815,7 @@ export class DeskView {
     const date = DAYS[s.day].date.split('-').reverse().join('.');
     const at = cur.stampAt ?? { x: 80, y: 50, rot: -12 };
     const mark = cur.stamped
-      ? `<div class="stamp-mark stamp-mark--${cur.stamped}" style="left:${at.x}%;top:${at.y}%;--srot:${at.rot}deg">${stampMark(STAMP_TEXT[mode][cur.stamped], INK[cur.stamped], date, cur.appointment)}${specks(cur.appointment)}</div>`
+      ? `<div class="stamp-mark stamp-mark--${cur.stamped}" style="left:${at.x}%;top:${at.y}%;--srot:${at.rot}deg">${stampMark(cur.detained ? 'DETENIDO' : STAMP_TEXT[mode][cur.stamped], INK[cur.stamped], date, cur.appointment)}${specks(cur.appointment)}</div>`
       : '';
     return `
       <div class="file ${this.holding ? 'file--target' : ''} ${this.printFile ? 'file--printing' : ''}" data-file>
@@ -822,6 +825,7 @@ export class DeskView {
         </div>
         <div class="file__grid">
           <div class="verdicts">
+            ${bulletinToday(s) && !cur.stamped ? '<button type="button" class="vbtn vbtn--detain" data-act="detain" title="Si es alguien del cartel de busca y captura">🚨 DETENER</button>' : ''}
             ${(['SI', 'NO', 'PROV'] as Verdict[]).map((k) => `<button type="button" class="vbtn vbtn--${k} ${cur.verdict === k ? 'on' : ''} ${this.popVerdict === k ? 'pop' : ''}" data-act="verdict" data-id="${k}" ${cur.stamped ? 'disabled' : ''}>${labels[k]}</button>`).join('')}
             ${cur.verdict === 'PROV' && !cur.stamped ? `<div class="prov__sig ${signatureFree(s) ? '' : 'used'}">✒ ${signatureFree(s) ? 'Pago provisional: se gastará su única firma de hoy. Mañana tendrá que traer el padrón.' : 'Firma de hoy ya gastada.'}</div>` : ''}
           </div>
@@ -954,6 +958,20 @@ export class DeskView {
         break;
       }
       case 'next': return this.nextPerson();
+      case 'detain': {
+        if (this.holding) return;
+        this.hushPerson();
+        const g = detain(s);
+        if (!g) return;
+        sfx.alarm();
+        setTimeout(() => sfx.alarm(), 300);
+        sfx.steps(6, 0.12);
+        const person = this.root.querySelector<HTMLElement>('[data-person]');
+        person?.classList.add('arrested');
+        this.inspecting = false;
+        setTimeout(() => this.render(), 1300);
+        return;
+      }
       case 'give-item': {
         if (giveItem(s, id)) { sfx.slide(); setTimeout(() => sfx.good(), 300); }
         else {
@@ -1245,7 +1263,7 @@ export class DeskView {
     // el que se va se calla ya: nada de seguir hablando mientras entra el otro
     this.hushPerson();
     // quien se va: su cara y cómo le ha ido (para verle marcharse por el pasillo)
-    const prev = this.s.current?.stamped ? { look: APPLICANTS[appointmentById(this.s.current.appointment).applicant].look, verdict: this.s.current.stamped } : null;
+    const prev = this.s.current?.stamped && !this.s.current.detained ? { look: APPLICANTS[appointmentById(this.s.current.appointment).applicant].look, verdict: this.s.current.stamped } : null;
     const go = () => {
       this.leaving = false;
       if (!callNext(this.s)) return this.onDayEnd();

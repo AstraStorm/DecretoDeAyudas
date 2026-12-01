@@ -370,3 +370,27 @@ body:has(.desk-screen) .lamp { left: 196px; width: 150px; }
 .doc.item.shake-no { animation: shake 0.4s; }
 .doc.item:hover:not(.dragging) { transform: rotate(-2deg) scale(1.04); }
 .doc.item::before, .doc.item::after { display: none; }
+
+/* ------------------------------------------------------------ busca y captura */
+.doc:not(.doc--folded) > .paper.wanted { width: 360px; }
+.wanted { background: #f4efd8; border: 3px solid #1d1d1d; padding: 10px; font-family: var(--sans); }
+.wanted::after { display: none; }
+.wanted__head { text-align: center; border-bottom: 3px solid #1d1d1d; padding-bottom: 4px; margin-bottom: 8px; }
+.wanted__head span { display: block; font: 700 9px var(--mono); letter-spacing: 0.15em; }
+.wanted__head b { font: 900 24px Impact, 'Arial Black', sans-serif; letter-spacing: 0.06em; color: #b3261e; }
+.wanted__grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.wanted__card { text-align: center; }
+.wanted__photo { height: 96px; overflow: hidden; background: #c9d3dc; border: 2px solid #1d1d1d; display: grid; place-items: end center; filter: grayscale(0.6) contrast(1.1); }
+.wanted__photo .portrait { width: 130%; height: 130%; margin-bottom: -20%; }
+.wanted__name { font: 700 11px var(--mono); margin-top: 3px; line-height: 1.2; }
+.wanted__crime { font: 10px var(--sans); color: #7a1414; margin-top: 2px; }
+.wanted__foot { margin-top: 8px; font: 11px var(--mono); text-align: center; border-top: 1px dashed #1d1d1d; padding-top: 5px; }
+.vbtn--detain { background: #1d1a18; color: #ff6b5a; border-color: #b3261e; letter-spacing: 0.08em; }
+.vbtn--detain:hover:not(:disabled) { background: #b3261e; color: #fff; }
+.person.arrested { animation: arrested 1.3s ease-in forwards; }
+@keyframes arrested { 0% { transform: none; } 15% { transform: translateX(-6px) rotate(-3deg); } 30% { transform: translateX(6px) rotate(3deg); } 45% { transform: translateX(-4px); } 100% { transform: translate(-140%, 30px) rotate(-12deg); opacity: 0.4; } }
+.police-note { grid-column: 1; background: #1f2a44; color: #e8ecf4; padding: 12px 14px; font: 13px var(--mono); box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4); transform: rotate(-1deg); }
+.police-note__head { font-weight: 700; color: #ffd23f; letter-spacing: 0.08em; margin-bottom: 6px; }
+.police-note__jefa { font: 13px 'Segoe Print', 'Comic Sans MS', cursive; color: #c9d0e0; }
+.big-btn--endless { background: #5a2a8a; box-shadow: 0 3px 0 #321650; }
+.big-btn--endless:hover:not(:disabled) { background: #6f38a8; }
