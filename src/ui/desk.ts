@@ -127,7 +127,7 @@ export class DeskView {
       this.paintClock();
       if ((this.s.clock ?? 0) % 10 === 0) save(this.s);
       if (closed) this.closingTime();
-    }, 1000);
+    }, 600);
     root.addEventListener('click', (e) => this.onClick(e));
     root.addEventListener('change', (e) => this.onChange(e));
     root.addEventListener('dragstart', (e) => this.onDragStart(e));
@@ -180,7 +180,7 @@ export class DeskView {
         <div class="tb-item">${isEndless(s) ? '<b class="tb-endless">∞</b> ' : ''}Día ${s.day} · ${esc(day.dateLabel)}</div>
         <div class="tb-item">Vigente: <b>${esc(DECREES[day.decree].id.replace('D', 'Decreto '))}</b></div>
         <div class="tb-item ${signatureFree(s) ? '' : 'used'}" title="Una firma personal al día para los provisionales">✒ Firma personal: <b>${signatureFree(s) ? 'disponible' : 'gastada'}</b></div>
-        <div class="tb-item tb-clock ${timeUp(s) ? 'closed' : (s.clock ?? 0) > 300 ? 'late' : ''}" title="La ventanilla cierra a las 15:00">🕘 <b data-clock>${clockLabel(s)}</b>${timeUp(s) ? ' · CERRADO' : ''}</div>
+        <div class="tb-item tb-clock ${timeUp(s) ? 'closed' : (s.clock ?? 0) > 240 ? 'late' : ''}" title="La ventanilla cierra a las 14:00">🕘 <b data-clock>${clockLabel(s)}</b>${timeUp(s) ? ' · CERRADO' : ''}</div>
         <div class="tb-item">Atendidos: <b>${s.records.filter((r) => r.day === s.day).length}</b></div>
         <button class="tb-btn" data-act="voices" type="button" title="Voces (V)" ${voices.available() ? '' : 'disabled'}>${voices.isOn() ? '🗣' : '🤐'}</button>
         <button class="tb-btn ${music.isOn() ? '' : 'off'}" data-act="music" type="button" title="Música (N)">🎵</button>
@@ -219,7 +219,7 @@ export class DeskView {
           </div>
           ${pending.length ? `<button type="button" class="return-all" data-act="return-all">↩ Devolverle todo (${pending.length} papel${pending.length > 1 ? 'es' : ''})</button>` : ''}
           <button type="button" class="next-btn ${canNext && cur?.stamped ? 'pulse' : ''}" data-act="next" ${canNext ? '' : 'disabled'}>${pending.length ? 'Devuelva antes sus papeles' : timeUp(s) ? 'Cerrar ventanilla ▶' : 'Siguiente ▶'}</button>
-          ${timeUp(s) && !cur?.stamped && cur ? '<div class="closing-note">Son las 15:00: termine con esta persona y cierre.</div>' : ''}
+          ${timeUp(s) && !cur?.stamped && cur ? '<div class="closing-note">Son las 14:00: termine con esta persona y cierre.</div>' : ''}
         </section>
 
         <section class="desk" aria-label="Mesa">
@@ -460,17 +460,17 @@ export class DeskView {
     const el = this.root.querySelector<HTMLElement>('[data-clock]');
     if (el) el.textContent = clockLabel(this.s);
     const box = el?.closest('.tb-clock');
-    box?.classList.toggle('late', (this.s.clock ?? 0) > 300 && !timeUp(this.s));
+    box?.classList.toggle('late', (this.s.clock ?? 0) > 240 && !timeUp(this.s));
     box?.classList.toggle('closed', timeUp(this.s));
   }
 
-  /** Las 15:00: se cierra la cola; se termina con quien esté en la ventanilla. */
+  /** Las 14:00: se cierra la cola; se termina con quien esté en la ventanilla. */
   private closingTime(): void {
     sfx.ding();
     setTimeout(() => sfx.ding(), 500);
     const banner = document.createElement('div');
     banner.className = 'closing-banner';
-    banner.textContent = 'SON LAS 15:00 · SE CIERRA LA VENTANILLA';
+    banner.textContent = 'SON LAS 14:00 · SE CIERRA LA VENTANILLA';
     document.body.append(banner);
     setTimeout(() => banner.remove(), 3500);
     if (!this.holding) this.render();

@@ -107,9 +107,9 @@ export interface GameState {
   extra?: Record<number, number>;
 }
 
-/** Jornada: de 9:00 a 15:00. Un minuto de juego por segundo real. */
+/** Jornada: de 9:00 a 14:00 (unos tres minutos reales). */
 export const OPEN_AT = 9 * 60;
-export const DAY_MINUTES = 6 * 60;
+export const DAY_MINUTES = 5 * 60;
 export const timeUp = (s: GameState) => (s.clock ?? 0) >= DAY_MINUTES;
 export const clockLabel = (s: GameState) => {
   const m = OPEN_AT + Math.min(s.clock ?? 0, DAY_MINUTES);
@@ -401,8 +401,25 @@ export function stamp(s: GameState): Grade | null {
   return g;
 }
 
+/** Límites de Jefatura: con más errores que esto, a la calle. */
+export const FIRE_DAY = 4;
+export const FIRE_TOTAL = 8;
+
+/** ¿Te echan del trabajo tras la auditoría de hoy? */
+export function firedReason(s: GameState): string | null {
+  const today = s.records.filter((r) => r.day === s.day && r.grade.result === 'error').length;
+  const total = s.records.filter((r) => r.grade.result === 'error').length;
+  const caught = s.records.filter((r) => r.bribe?.kept && r.grade.result === 'error').length;
+  if (caught >= 2) return 'Inspección ha cruzado tus sobres con tus expedientes mal resueltos. Dos veces. Te detienen en la misma ventanilla, delante de la cola. Alguien aplaude. Otro graba.';
+  if (today >= FIRE_DAY) return `${today} errores en un solo día. Doña Remedios te llama a su despacho: «No es nada personal; es que el decreto de mañana ya no te incluye». Te despiden. Tu sustituto empieza a las 9:00.`;
+  if (total >= FIRE_TOTAL) return `${total} errores de auditoría acumulados. Jefatura te despide «por falta de adaptación a la normativa cambiante». La normativa cambia mañana otra vez; tú ya no.`;
+  return null;
+}
+
 export function finishAudit(s: GameState): void {
-  s.phase = 'home';
+  const fired = firedReason(s);
+  if (fired) { s.phase = 'over'; s.over = fired; }
+  else s.phase = 'home';
   save(s);
 }
 
@@ -523,6 +540,8 @@ export function household(s: GameState, tonight?: string[]): Household {
 
 export function gameOverReason(s: GameState): string | null {
   const h = household(s);
+  const last = s.home.find((x) => x.day === s.day);
+  if (last && savingsAtNight(s, s.day) - spent(s, s.day, last.bought) < 0) return 'Las multas y las cuotas te han dejado en números rojos. El banco te embarga la nómina. Para cobrar, tendrías que pedir una ayuda. Sabes perfectamente cómo funciona.';
   if (h.mother <= 0) return 'Tu madre ha pasado demasiadas noches sin medicinas y con la casa fría. Está ingresada en el comarcal. Pides días libres; Jefatura te los concede «sin sueldo y sin ventanilla». Tu sustituto empieza el lunes.';
   if (h.rentMissed >= 2) return 'Tu casero ha ganado el juicio. Desahucio el día 12. El lunes pides cita en la ventanilla 4 con el aviso en la mano. Tu sustituto te pregunta desde cuándo estás empadronado.';
   if (h.foodMissed >= 3) return 'Tres noches sin cenar. Te desmayas en la ventanilla delante de toda la cola. Un señor comenta: «seguro que es de fuera». Te despiden por «imagen».';

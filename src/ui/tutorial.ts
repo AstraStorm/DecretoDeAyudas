@@ -110,7 +110,7 @@ const STEPS: Step[] = [
   },
   {
     target: '.printer', button: 'A trabajar',
-    text: () => 'Así todos: papeles contra decreto, y lo que no cuadre, con la lupa. Si te equivocas, esa impresora te escupe un burofax: el primero es un aviso, luego multa. Y ojo, que Jefatura te paga una prima por cada NO, y más si es de fuera. Tú verás lo que haces con eso. Hasta las 15:00 no para la cola. Yo me voy, que me jubilo.',
+    text: () => 'Así todos: papeles contra decreto y lo que no cuadre, con la lupa. Si te equivocas, esa impresora te escupe una multa, y con muchos errores te echan. Jefatura te paga una prima por cada NO, más si es de fuera: tú verás. Hasta las 14:00 no para la cola. Yo me voy, que me jubilo.',
   },
 ];
 
@@ -181,6 +181,13 @@ export class Tutorial {
           </div>
         </div>
       </div>`;
+    // que el bocadillo quepa siempre entero en pantalla (antes el último se salía por abajo)
+    const box = this.layer.querySelector<HTMLElement>('.tut__box');
+    if (box) {
+      const h = box.offsetHeight;
+      const y = Math.max(12, Math.min(top, window.innerHeight - h - 12));
+      box.style.top = `${y}px`;
+    }
   }
 
   private next(): void {

@@ -627,8 +627,8 @@ function ensureDays(seed: number, upTo: number): void {
       const story = APPOINTMENTS.filter((a) => a.day === n);
       for (let i = 0; i < (EXTRA_PEOPLE[n] ?? 0); i++) {
         const a = generatePerson(r, `g${n}p${i}`, { day: n, date: day.date, decreeId: day.decree });
-        // se intercalan entre los personajes fijos (nunca delante del primero)
-        const at = APPOINTMENTS.indexOf(story[Math.min(story.length - 1, 1 + i * 2)]) + 1;
+        // después de los personajes fijos, que con la jornada por reloj no hay que perderse
+        const at = APPOINTMENTS.indexOf(story[story.length - 1]) + 1 + i;
         APPOINTMENTS.splice(at, 0, a);
       }
     } else generateEndlessDay(seed, n);

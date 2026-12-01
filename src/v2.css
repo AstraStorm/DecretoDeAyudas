@@ -287,3 +287,5 @@ body:has(.desk-screen) .lamp { left: 196px; width: 150px; }
 .return-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 8; font: 700 13px var(--mono); color: #222; background: #ffd23f; padding: 8px 12px; border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); pointer-events: none; text-align: center; animation: blinkwait 1.6s ease-in-out infinite; }
 .return-all { border: 0; padding: 8px; font: 700 13px var(--mono); background: #ffd23f; color: #222; box-shadow: 0 3px 0 #b08a12; }
 .return-all:active { transform: translateY(2px); box-shadow: none; }
+.fire-meter { font: 13px var(--mono); padding: 6px 10px; background: #f3f0e6; border-left: 4px solid #8a8a7a; }
+.fire-meter.risk { background: #ffeceb; border-left-color: #b3261e; color: #7a1414; animation: blinkwait 1.8s ease-in-out infinite; }

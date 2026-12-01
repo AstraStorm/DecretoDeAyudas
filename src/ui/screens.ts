@@ -2,7 +2,7 @@
 // decreto del día), auditoría diaria, casa e informe final.
 import { APPLICANTS, CAMPAIGN_DAYS, DAYS } from '../data/cases';
 import { ARTICLES, DECREES } from '../data/decrees';
-import { appointmentById, consequences, dayIncome, finalSavings, finesOfDay, household, isEndless, offersFor, ownedBefore, savingsAtNight, summary, type GameState } from '../engine/state';
+import { appointmentById, consequences, dayIncome, FIRE_DAY, FIRE_TOTAL, finalSavings, finesOfDay, firedReason, household, isEndless, offersFor, ownedBefore, savingsAtNight, summary, type GameState } from '../engine/state';
 import { EPILOGUE, expensesFor } from '../data/story';
 import { artLabel } from '../engine/rules';
 import { esc, giftSVG, rich } from './paper';
@@ -91,7 +91,13 @@ export function auditScreen(s: GameState): string {
           <span>Errores: <b>${errors}</b></span><span>Oportunidades perdidas: <b>${missed}</b></span><span>Multas: <b>${fineTotal} €</b></span><span>Pagado hoy: <b data-count="${paidToday}" data-suffix=" €">${paidToday} €</b></span>
           <span>Firma: <b>${s.signatures[s.day] ? 'gastada' : 'sin usar'}</b></span>
         </div>
-        <button type="button" class="big-btn" data-act="after-audit">Irse a casa</button>
+        ${(() => {
+          const today = recs.filter((r) => r.grade.result === 'error').length;
+          const total = s.records.filter((r) => r.grade.result === 'error').length;
+          const risk = today >= FIRE_DAY - 1 || total >= FIRE_TOTAL - 2;
+          return `<p class="fire-meter ${risk ? 'risk' : ''}">Expediente disciplinario: <b>${today}/${FIRE_DAY}</b> errores hoy · <b>${total}/${FIRE_TOTAL}</b> en total${today >= FIRE_DAY || total >= FIRE_TOTAL ? ' · <b>DESPEDIDO</b>' : risk ? ' · Jefatura le vigila' : ''}</p>`;
+        })()}
+        <button type="button" class="big-btn" data-act="after-audit">${firedReason(s) ? 'Subir al despacho de Jefatura' : 'Irse a casa'}</button>
       </div>
     </div>`;
 }
