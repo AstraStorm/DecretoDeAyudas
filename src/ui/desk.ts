@@ -183,7 +183,7 @@ export class DeskView {
     const newSpoken = cur ? cur.log.slice(firstNew).filter((l) => l.who === 'p').length : 0;
     this.shownLines = cur?.log.length ?? 0;
     let lineK = 0;
-    const baseDelay = entering ? 0.6 : 0;
+    const baseDelay = entering ? 1.4 : 0;
 
     this.root.innerHTML = `
       <div class="flicker" aria-hidden="true"></div>
@@ -1073,10 +1073,13 @@ export class DeskView {
   private nextPerson(): void {
     if (this.leaving || !canCallNext(this.s)) return;
     this.holding = false;
+    // quien se va: su cara y cómo le ha ido (para verle marcharse por el pasillo)
+    const prev = this.s.current?.stamped ? { look: APPLICANTS[appointmentById(this.s.current.appointment).applicant].look, verdict: this.s.current.stamped } : null;
     const go = () => {
       this.leaving = false;
       if (!callNext(this.s)) return this.onDayEnd();
       this.render();
+      if (prev && !reducedMotion()) this.walkAway(prev.look, prev.verdict);
       this.tutorial?.signal('called');
     };
     this.shout();
@@ -1087,10 +1090,23 @@ export class DeskView {
     this.picked = null;
     voices.stop();
     sfx.click();
-    sfx.steps(3, 0.14);
+    sfx.steps(5, 0.17);
     person.classList.remove('enter', 'react');
     person.classList.add('leave');
-    setTimeout(go, 430);
+    setTimeout(go, 950);
+  }
+
+  /** El que ya ha terminado sale por la puerta y se aleja por el pasillo, con su resolución en la mano. */
+  private walkAway(look: Look, verdict: Verdict): void {
+    const q = this.root.querySelector<HTMLElement>('.queue');
+    if (!q) return;
+    const f = document.createElement('div');
+    f.className = `qfig qfig--out qfig--out-${verdict}`;
+    f.style.setProperty('--x', '0');
+    f.innerHTML = `<b class="qout__tag">${verdict === 'NO' ? '✘' : '✔'}</b><i class="qout__paper"></i>${queueFigureSVG(look, 'out')}`;
+    q.append(f);
+    setTimeout(() => sfx.steps(6, 0.3), 200);
+    f.addEventListener('animationend', (e) => { if (e.target === f) f.remove(); });
   }
 
   private onChange(e: Event): void {
