@@ -788,9 +788,9 @@ function castForSeed(seed: number): void {
     while ([...kept].filter((who) => arcs.get(who)!.some((a) => a.day === d)).length < 2 && options.length) kept.add(options.splice(Math.floor(r() * options.length), 1)[0]);
   }
   for (const [who, as] of arcs) if (!kept.has(who)) for (const a of as) a.day = 0;
-  // personajes sueltos (los colegas y los demás): unos seis por partida, cada uno en un día al azar
+  // personajes sueltos (los colegas y los demás): unos trece por partida, cada uno en un día al azar
   const loose = APPOINTMENTS.filter((a) => a.id.startsWith('c-')).map((a) => ({ a, k: r() })).sort((x, y) => x.k - y.k).map((x) => x.a);
-  loose.forEach((a, i) => { a.day = i < 8 && !endlessStart ? 1 + Math.floor(r() * CAMPAIGN_DAYS) : 0; });
+  loose.forEach((a, i) => { a.day = i < 13 && !endlessStart ? 1 + Math.floor(r() * CAMPAIGN_DAYS) : 0; });
 }
 const STORY_DAYS = new Set(Object.keys(DAYS).map(Number));
 

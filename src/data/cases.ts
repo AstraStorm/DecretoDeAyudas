@@ -7,6 +7,7 @@ import { bp, envelope, eviction, familyBook, idCard, padron, payslip } from './d
 import { CAMEO_ADDRESSES, CAMEO_APPLICANTS, CAMEO_APPOINTMENTS, CAMEO_DOCS } from './cameos';
 import { CAMEO2_ADDRESSES, CAMEO2_APPLICANTS, CAMEO2_APPOINTMENTS, CAMEO2_DOCS } from './cameos2';
 import { CAMEO3_ADDRESSES, CAMEO3_APPLICANTS, CAMEO3_APPOINTMENTS, CAMEO3_DOCS } from './cameos3';
+import { CAMEO4_ADDRESSES, CAMEO4_APPLICANTS, CAMEO4_APPOINTMENTS, CAMEO4_DOCS } from './cameos4';
 import { STORY2_ADDRESSES, STORY2_APPLICANTS, STORY2_APPOINTMENTS, STORY2_DAYS, STORY2_DOCS } from './story2';
 
 export const ADDRESSES: Record<string, AddressInfo> = {
@@ -622,6 +623,10 @@ Object.assign(ADDRESSES, CAMEO3_ADDRESSES);
 Object.assign(APPLICANTS, CAMEO3_APPLICANTS);
 for (const d of CAMEO3_DOCS) DOCS[d.id] = d;
 APPOINTMENTS.push(...CAMEO3_APPOINTMENTS);
+Object.assign(ADDRESSES, CAMEO4_ADDRESSES);
+Object.assign(APPLICANTS, CAMEO4_APPLICANTS);
+for (const d of CAMEO4_DOCS) DOCS[d.id] = d;
+APPOINTMENTS.push(...CAMEO4_APPOINTMENTS);
 // segunda semana del modo historia (días 6-10)
 Object.assign(ADDRESSES, STORY2_ADDRESSES);
 Object.assign(APPLICANTS, STORY2_APPLICANTS);
