@@ -3,7 +3,7 @@
 import { APPLICANTS, DAYS, DOCS } from '../data/cases';
 import { ARTICLES, DECREES, DECREE_ORDER } from '../data/decrees';
 import {
-  appointmentById, ask, bribeOf, dayNumber, bulletinId, bulletinToday, callNext, canCallNext, clockLabel, currentAssessment, detain, drawer, giveBack, giveItem, ownedBefore, resolutionId, returnables, tasksToday, dayAppointments, evaluationContext, finesOfDay, isEndless, setBribe, setMissingDoc, setVerdict, tick, timeUp,
+  appointmentById, ask, bribeOf, dayNumber, eventsToday, hasEvent, setReason, bulletinId, bulletinToday, callNext, canCallNext, clockLabel, currentAssessment, detain, drawer, giveBack, giveItem, ownedBefore, resolutionId, returnables, tasksToday, dayAppointments, evaluationContext, finesOfDay, isEndless, setBribe, setMissingDoc, setVerdict, tick, timeUp,
   signatureFree, stamp, stampProblems, toggleArticle, variantOf, save, type GameState,
 } from '../engine/state';
 import { artLabel } from '../engine/rules';
@@ -164,6 +164,8 @@ export class DeskView {
       if (this.s.phase !== 'desk' || this.tutorial || document.querySelector('.overlay')) return;
       const closed = tick(this.s, 1);
       this.paintClock();
+      // sucesos del día a su hora
+      for (const ev of eventsToday(this.s)) if (!ev.done && ev.at && (this.s.clock ?? 0) >= ev.at) { ev.done = true; save(this.s); this.runEvent(ev.kind); }
       if ((this.s.clock ?? 0) % 10 === 0) save(this.s);
       if (closed) this.closingTime();
     }, 600);
@@ -221,6 +223,8 @@ export class DeskView {
         <div class="tb-item ${signatureFree(s) ? '' : 'used'}" title="Una firma personal al día para los provisionales">✒ Firma personal: <b>${signatureFree(s) ? 'disponible' : 'gastada'}</b></div>
         <div class="tb-item tb-clock ${timeUp(s) ? 'closed' : (s.clock ?? 0) > 240 ? 'late' : ''}" title="La ventanilla cierra a las 14:00">🕘 <b data-clock>${clockLabel(s)}</b>${timeUp(s) ? ' · CERRADO' : ''}</div>
         <div class="tb-item">Atendidos: <b>${s.records.filter((r) => r.day === s.day).length}</b></div>
+        ${hasEvent(s, 'vigilancia') ? '<div class="tb-item tb-event" title="Hoy cada multa cuenta doble">👁 Jefatura vigila</div>' : ''}
+        ${hasEvent(s, 'huelga') ? '<div class="tb-item tb-event" title="Hoy no llega gente sin cita: cuando se acabe la cola, se cierra">🚌 Huelga de autobuses</div>' : ''}
         <button class="tb-btn" data-act="voices" type="button" title="Voces (V)" ${voices.available() ? '' : 'disabled'}>${voices.isOn() ? '🗣' : '🤐'}</button>
         <button class="tb-btn ${music.isOn() ? '' : 'off'}" data-act="music" type="button" title="Música (N)">🎵</button>
         <button class="tb-btn" data-act="mute" type="button" title="Sonido (M)">${sfx.isMuted() ? '🔇' : '🔊'}</button>
@@ -235,7 +239,7 @@ export class DeskView {
               <div class="window__turn ${entering ? 'flash' : ''}">TURNO <b>${String(turn).padStart(2, '0')}</b></div>
               <div class="window__sign">VENTANILLA 4</div>
             </div>
-            <div class="window__glass">
+            <div class="window__glass ${eventsToday(s).some((e) => e.kind === 'manifestacion' && e.done) ? 'cracked' : ''}">
               ${this.backWallHTML()}
               ${applicant ? `<div class="person ${entering ? 'enter' : ''} ${cur?.stamped ? `mood-${cur.stamped}` : ''}" data-person data-k="photo" data-v="${esc(lookKey(applicant.look))}">${portraitSVG(applicant)}${this.isMafiaContact() ? CLAVEL : ''}</div>` : '<div class="window__empty">— Cerrado al público —<br><small>Pulse «Siguiente»</small></div>'}
               <div class="window__grille" aria-hidden="true"></div>
@@ -524,6 +528,37 @@ export class DeskView {
     const box = el?.closest('.tb-clock');
     box?.classList.toggle('late', (this.s.clock ?? 0) > 240 && !timeUp(this.s));
     box?.classList.toggle('closed', timeUp(this.s));
+  }
+
+  /** Sucesos: apagón (sin luz ni lupa un rato) y manifestación (gritos, ladrillo, minutos perdidos). */
+  private runEvent(kind: string): void {
+    const cur = this.s.current;
+    const say = (text: string) => {
+      if (cur) { cur.log.push({ who: 'sys', text }); this.shownLines = cur.log.length; this.root.querySelector('.dialog')?.insertAdjacentHTML('beforeend', `<p class="say say--sys say--alert">${esc(text)}</p>`); }
+      save(this.s);
+    };
+    if (kind === 'apagon') {
+      sfx.zap();
+      sfx.stopHum();
+      document.body.classList.add('blackout');
+      if (this.inspecting) this.toggleInspect();
+      this.inspecting = false;
+      say('⚡ Apagón en todo el edificio. Sin luz no se puede usar la lupa. El reloj, en cambio, sigue.');
+      setTimeout(() => { document.body.classList.remove('blackout'); sfx.lightsOn(); }, 22000);
+    }
+    if (kind === 'manifestacion') {
+      const figs = [...this.root.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in)')];
+      const chants = ['¡NI UN DECRETO MÁS!', '¡VENTANILLA, CÓMPLICE!', '¡QUE SE APLIQUE AL QUE LO FIRMA!', '¡SÍ SE PUEDE!'];
+      figs.slice(0, 5).forEach((f, i) => setTimeout(() => this.bubble(f, chants[i % chants.length], 2400), i * 500));
+      setTimeout(() => {
+        sfx.glass();
+        shake(this.root);
+        this.root.querySelector('.window__glass')?.classList.add('cracked');
+        if (tick(this.s, 15)) this.closingTime();
+        this.paintClock();
+        say('🧱 ¡Un ladrillo contra el cristal de la ventanilla! No hay heridos. Se pierden 15 minutos recogiendo cristales.');
+      }, 3200);
+    }
   }
 
   /** Las 14:00: se cierra la cola; se termina con quien esté en la ventanilla. */
@@ -827,6 +862,8 @@ export class DeskView {
           <div class="verdicts">
             ${bulletinToday(s) && !cur.stamped ? '<button type="button" class="vbtn vbtn--detain" data-act="detain" title="Si es alguien del cartel de busca y captura">🚨 DETENER</button>' : ''}
             ${(['SI', 'NO', 'PROV'] as Verdict[]).map((k) => `<button type="button" class="vbtn vbtn--${k} ${cur.verdict === k ? 'on' : ''} ${this.popVerdict === k ? 'pop' : ''}" data-act="verdict" data-id="${k}" ${cur.stamped ? 'disabled' : ''}>${labels[k]}</button>`).join('')}
+            ${cur.verdict === 'NO' && cur.mustJustify && !cur.stamped ? `<label class="prov reason">Motivo (lo exige)
+                <select data-act="reason"><option value="">— elija el artículo —</option>${DECREES[ctx.decree].articles.map((id) => `<option value="${id}" ${cur.reason === id ? 'selected' : ''}>Art. ${ARTICLES[id].num} · ${esc(ARTICLES[id].title)}</option>`).join('')}</select></label>` : ''}
             ${cur.verdict === 'PROV' && !cur.stamped ? `<div class="prov__sig ${signatureFree(s) ? '' : 'used'}">✒ ${signatureFree(s) ? 'Pago provisional: se gastará su única firma de hoy. Mañana tendrá que traer el padrón.' : 'Firma de hoy ya gastada.'}</div>` : ''}
           </div>
           <div class="stampbox">
@@ -1008,6 +1045,7 @@ export class DeskView {
 
   private toggleInspect(): void {
     if (!this.s.current || this.holding) return;
+    if (document.body.classList.contains('blackout')) { sfx.buzz(); return; } // a oscuras no se ve nada
     this.inspecting = !this.inspecting;
     this.picked = null;
     sfx.click();
@@ -1195,7 +1233,8 @@ export class DeskView {
   private denialReason(): string {
     const a = currentAssessment(this.s);
     const cur = this.s.current!;
-    const req = a?.requirements.find((r) => r.status !== 'met');
+    // si le ha exigido el motivo, se cita el que usted ha elegido
+    const req = (cur.reason ? a?.requirements.find((r) => r.articleId === cur.reason) : undefined) ?? a?.requirements.find((r) => r.status !== 'met');
     const found = cur.log.find((l) => l.text.startsWith('🔍 Discrepancia'))?.text.replace('🔍 Discrepancia: ', '');
     const art = req ? `artículo ${ARTICLES[req.articleId].num} (${ARTICLES[req.articleId].title.toLowerCase()})` : a?.suspended ? 'artículo de domicilios saturados' : '';
     return `Queda denegada${art ? ` por el ${art}` : ''}${req ? `: ${req.detail.replace(/\.$/, '')}` : ''}.${found ? ` Además: ${found}` : ''}`;
@@ -1300,6 +1339,12 @@ export class DeskView {
 
   private onChange(e: Event): void {
     const t = e.target as HTMLElement;
+    if (t.dataset.act === 'reason') {
+      sfx.click();
+      setReason(this.s, (t as HTMLSelectElement).value || undefined);
+      this.render();
+      return;
+    }
     if (t.dataset.act === 'missing') {
       sfx.click();
       setMissingDoc(this.s, (t as HTMLSelectElement).value || undefined);

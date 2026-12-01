@@ -92,7 +92,7 @@ export interface DocFacts {
 
 export type DocType =
   | 'dni' | 'nomina' | 'padron' | 'resguardo' | 'desahucio' | 'ficha' | 'familia' | 'carta' | 'aviso'
-  | 'registro' | 'listado' | 'nota' | 'mojado' | 'sobre' | 'multa' | 'resolucion' | 'busca';
+  | 'registro' | 'listado' | 'nota' | 'mojado' | 'sobre' | 'multa' | 'resolucion' | 'busca' | 'pasaporte' | 'carnet';
 
 export interface DocDef {
   id: string;
@@ -134,6 +134,8 @@ export interface Question {
   /** Documentos que entrega al responder. */
   gives?: string[];
   declares?: Declaration;
+  /** Marca de la historia que se activa al hacer esta pregunta. */
+  flag?: string;
 }
 
 /** Condición sobre lo que pasó en visitas anteriores del mismo solicitante. */
@@ -161,6 +163,8 @@ export interface CaseVariant {
   /** Frases al sellar según el resultado. */
   onStamp?: Partial<Record<Verdict, string>>;
   gift?: Gift;
+  /** Marcas de la historia según cómo se resuelva (SÍ, NO…). */
+  flagOnStamp?: Partial<Record<Verdict, string>>;
 }
 
 /** Aspecto del retrato: lo básico más rasgos, ropa y accesorios opcionales. */

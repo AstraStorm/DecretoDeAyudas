@@ -5,7 +5,7 @@
 import type { Appointment, Applicant, ArticleRule, CaseVariant, DocDef, Gift, Look, Question } from '../engine/types';
 import { ADDRESSES, APPLICANTS, APPOINTMENTS, CAMPAIGN_DAYS, DAYS, DOCS, EXTRA_PEOPLE } from './cases';
 import { ARTICLES, DECREES, DECREE_ORDER } from './decrees';
-import { bp, envelope, eviction, familyBook, idCard, MUNICIPIO, NAT_CODE, padron, payslip } from './docs';
+import { bp, envelope, eviction, familyBook, idCard, license, MUNICIPIO, NAT_CODE, padron, passport, payslip } from './docs';
 
 NAT_CODE['Reino Unido'] = 'GBR';
 
@@ -496,7 +496,13 @@ export function generatePerson(r: Rng, id: string, opt: GenOptions): Appointment
   const docs: DocDef[] = [];
   const validUntil = fraud === 'caducado' ? addDays(opt.date, -int(r, 12, 400)) : addDays(opt.date, int(r, 200, 3000));
   const otherLook = fraud === 'foto' ? makeLook(r, pick(r, ORIGINS), sex, age, job) : undefined;
-  docs.push(idCard({ id: `${P}id`, surname, name: first, sex, nationality, born, birthplace: birth, number: num, validUntil, address, photo: otherLook, flaw: otherLook ? 'La foto del documento de identidad no es de la persona que tiene delante.' : undefined }));
+  // identidad: casi siempre DNI/NIE; a veces pasaporte, y a veces el carnet de conducir (que no sirve)
+  const idSpec = { id: `${P}id`, surname, name: first, sex, nationality, born, birthplace: birth, number: num, validUntil, address, photo: otherLook, flaw: otherLook ? 'La foto del documento de identidad no es de la persona que tiene delante.' : undefined };
+  const idForm = opt.day < 2 ? 'id' : chance(r, 0.12) ? 'pass' : chance(r, 0.12) ? 'carnet' : 'id';
+  const realId = idForm === 'pass' ? passport({ ...idSpec, passNo: `P${String.fromCharCode(65 + int(r, 0, 25))}${String.fromCharCode(65 + int(r, 0, 25))}${int(r, 100000, 999999)}` }) : idCard(idSpec);
+  const forgotId = idForm === 'carnet' && chance(r, 0.3);
+  if (idForm === 'carnet') { docs.push(license({ ...idSpec, id: `${P}car` })); DOCS[realId.id] = realId; }
+  else docs.push(realId);
   const realIncome = fraud === 'tipex' ? Math.max(income, 950 + int(r, 0, 25) * 10) : income;
   const shown = fraud === 'tipex' ? int(r, 60, 88) * 10 : income;
   docs.push(payslip({
@@ -531,6 +537,9 @@ export function generatePerson(r: Rng, id: string, opt: GenOptions): Appointment
   if (evicted) intro.push(pick(r, ['Me echan del piso este mes. El casero quiere alquilarlo «a gente de confianza».', 'Tengo un desahucio encima. Lo traigo, por si ayuda.']));
 
   const qs: Question[] = [];
+  if (idForm === 'carnet') qs.push(forgotId
+    ? { id: 'dni', ask: '¿Tiene el DNI o el pasaporte?', answer: '¿El carnet no vale? Si sale mi cara… El DNI me lo he dejado en casa. Está en el otro pantalón.' }
+    : { id: 'dni', ask: '¿Tiene el DNI o el pasaporte?', answer: 'Ah, ¿el carnet no vale? Espere… sí, aquí lo tengo. Al fondo del bolso, debajo de los tiques.', gives: [realId.id] });
   if (noPadronDoc) qs.push({ id: 'padron', ask: '¿Desde cuándo está empadronado/a?', answer: `Desde hace ${months} meses. El certificado lo pedí, pero no me lo han dado todavía.`, declares: { padronMonths: months } });
   if (family) qs.push({ id: 'cargo', ask: '¿Tiene menores a cargo?', answer: 'Sí. Aquí tiene el libro de familia.', gives: [family.id] });
   if (family) docs.splice(docs.indexOf(family), 1);

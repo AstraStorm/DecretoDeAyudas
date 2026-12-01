@@ -182,6 +182,12 @@ export const sfx = {
       if (i % 3 === 0) tone(160 + Math.random() * 80, 0.1, { type: 'square', gain: 0.05, to: 90, delay: i * 0.33 });
     }
   },
+  /** Cristal que se raja (ladrillo). */
+  glass(): void {
+    noise(0.5, { filter: 'highpass', freq: 2500, gain: 0.5 });
+    for (let i = 0; i < 8; i++) tone(2000 + Math.random() * 3000, 0.08, { type: 'triangle', gain: 0.05, delay: 0.05 + i * 0.04 });
+    noise(0.15, { filter: 'lowpass', freq: 400, gain: 0.5 });
+  },
   tick(): void {
     tone(2200, 0.012, { type: 'square', gain: 0.03 });
   },

@@ -4,7 +4,7 @@ import { APPLICANTS, APPOINTMENTS, CAMPAIGN_DAYS, DAYS, DOCS } from '../data/cas
 import { ensureWorld, resetGenerated, setEndlessStart } from '../data/gen';
 import { CUOTA_TELE, ECONOMY, expensesFor, penaltyFor, PRIMA_BANDERA, SHOP, type Offer } from '../data/story';
 import { grade, type Grade } from './audit';
-import { assess, bestVerdict, collectFacts, VERDICT_RANK, type Assessment } from './rules';
+import { artLabel, assess, bestVerdict, collectFacts, VERDICT_RANK, type Assessment } from './rules';
 import type { Appointment, CaseVariant, DayNum, Declaration, Gift, HistoryCondition, Verdict } from './types';
 import { mafiaStamped, planBulletin, planTasks, taskLines, type Bulletin, type Task } from './tasks';
 
@@ -62,6 +62,23 @@ export interface Current {
   returned?: string[];
   /** Detenido: sus papeles se quedan para la Policía. */
   detained?: boolean;
+  /** Exige saber por qué si se le deniega: hay que elegir el artículo. */
+  mustJustify?: boolean;
+  /** Motivo elegido para el NO (id de artículo). */
+  reason?: string;
+}
+
+/** Frases de quien exige que le justifiquen la denegación. */
+const DEMANDS = [
+  'Y si me lo deniega, quiero saber por qué. Por escrito y con el artículo.',
+  'Conozco mis derechos: si es que no, me dice qué artículo. Que mi cuñado es abogado. Bueno, estudió un año.',
+  'Si me dice que no, me lo justifica. Lo voy a recurrir igual, pero quiero saber contra qué.',
+];
+
+export function setReason(s: GameState, articleId: string | undefined): void {
+  if (!s.current || s.current.stamped) return;
+  s.current.reason = articleId;
+  save(s);
 }
 
 /** Id del papel de resolución que sale al sellar. */
@@ -121,6 +138,10 @@ export interface GameState {
   bulletins?: Bulletin[];
   /** Primer día jugado (6 si se empezó directamente en modo infinito). */
   startDay?: DayNum;
+  /** Decisiones que mueven la historia (y deciden el final). */
+  flags?: Record<string, boolean>;
+  /** Sucesos del día (apagón, manifestación…) y si ya han pasado. */
+  events?: DayEvent[];
 }
 
 const applicantOf = (appt: string) => appointmentById(appt)?.applicant ?? '';
@@ -130,6 +151,7 @@ export function planDay(s: GameState): void {
   s.tasks = (s.tasks ?? []).filter((t) => t.day !== s.day);
   const appts = dayAppointments(s.day).map((a) => a.id);
   s.tasks.push(...planTasks(s.seed, s.day, appts));
+  planEvents(s);
   // la Policía busca a alguien (uno de ellos vendrá hoy)
   const today = new Set(dayAppointments(s.day).map((a) => a.applicant));
   const others = Object.values(APPLICANTS).filter((a) => a.generated && !today.has(a.id)).map((a) => ({ name: a.name, look: a.look }));
@@ -179,6 +201,23 @@ export function giveItem(s: GameState, taskId: string): boolean {
   save(s);
   return true;
 }
+
+export interface DayEvent { day: DayNum; kind: 'apagon' | 'manifestacion' | 'vigilancia' | 'huelga'; at: number; done?: boolean }
+
+/** Sucesos fijos de la historia; en el modo infinito, al azar. */
+const STORY_EVENTS: Record<number, DayEvent['kind'][]> = { 4: ['apagon'], 6: ['manifestacion'], 7: ['vigilancia'], 8: ['apagon'], 9: ['huelga', 'manifestacion'] };
+
+export function planEvents(s: GameState): void {
+  s.events = (s.events ?? []).filter((e) => e.day !== s.day);
+  let h = (s.seed ^ (s.day * 2654435761)) >>> 0;
+  const r = () => ((h = (Math.imul(h, 1103515245) + 12345) >>> 0) / 4294967296);
+  const kinds: DayEvent['kind'][] = STORY_EVENTS[s.day] ?? (s.day > 10 && r() < 0.6 ? [(['apagon', 'manifestacion', 'vigilancia', 'huelga'] as const)[Math.floor(r() * 4)]] : []);
+  for (const kind of kinds) s.events.push({ day: s.day, kind, at: kind === 'vigilancia' || kind === 'huelga' ? 0 : 60 + Math.floor(r() * 160) });
+}
+export const eventsToday = (s: GameState) => (s.events ?? []).filter((e) => e.day === s.day);
+export const hasEvent = (s: GameState, kind: DayEvent['kind']) => eventsToday(s).some((e) => e.kind === kind);
+export const flag = (s: GameState, name: string) => !!s.flags?.[name];
+export function setFlag(s: GameState, name: string): void { (s.flags ??= {})[name] = true; }
 
 /** Jornada: de 9:00 a 14:00 (unos tres minutos reales). */
 export const OPEN_AT = 9 * 60;
@@ -308,7 +347,10 @@ function assessWith(s: GameState, docs: string[], declared: Declaration): Assess
     declared = { ...prov.declared, ...declared };
   }
   const facts = collectFacts([...docs, ...DAYS[s.day].deskDocs], declared, APPLICANTS[a.applicant].address, date);
-  return assess(facts, decree, DAYS[s.day].addressRegistry);
+  const res = assess(facts, decree, DAYS[s.day].addressRegistry);
+  // sin firma personal no hay provisional posible: no se puede exigir lo que no se puede dar
+  if (!signatureFree(s)) res.canPROV = false;
+  return res;
 }
 
 export function currentAssessment(s: GameState): Assessment | null {
@@ -349,7 +391,7 @@ export function callNext(s: GameState): boolean {
   let list = dayAppointments(s.day);
   if (s.current) s.queue++;
   // mientras haya hora, la cola no se acaba: llega gente sin cita
-  if (s.queue >= list.length && !timeUp(s)) {
+  if (s.queue >= list.length && !timeUp(s) && !hasEvent(s, 'huelga')) {
     s.extra ??= {};
     s.extra[s.day] = (s.extra[s.day] ?? 0) + 1;
     ensureWorld(s.seed, s.day, s.extra);
@@ -382,6 +424,13 @@ export function callNext(s: GameState): boolean {
     open: {},
     delivered: [],
   };
+  // desde el día 3, alguno exige que se le justifique un NO
+  let h = s.seed;
+  for (const ch of a.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  if (s.day >= 3 && h % 100 < 30 && v.mode === 'application') {
+    s.current.mustJustify = true;
+    s.current.log.push({ who: 'p', text: DEMANDS[h % DEMANDS.length] });
+  }
   // si viene a dejar algo, va al cajón
   for (const t of tasksToday(s)) if (t.from === a.id && t.status === 'pending') t.status = 'held';
   save(s);
@@ -399,6 +448,7 @@ export function ask(s: GameState, questionId: string): void {
     cur.docs.push(d);
   }
   if (q.declares) Object.assign(cur.declared, q.declares);
+  if (q.flag) setFlag(s, q.flag);
   save(s);
 }
 
@@ -439,6 +489,7 @@ export function stampProblems(s: GameState): string[] {
   if (bribeOf(s) && !cur.bribe) out.push('Hay un sobre con dinero en la mesa: quédeselo o devuélvalo.');
   if (!cur.verdict) out.push('Elija SÍ, NO o SÍ PROVISIONAL.');
   if (cur.verdict === 'PROV' && !signatureFree(s)) out.push('Ya ha gastado la firma personal de hoy.');
+  if (cur.verdict === 'NO' && cur.mustJustify && !cur.reason) out.push('Exige saber el porqué: elija el motivo de la denegación.');
   return out;
 }
 
@@ -461,7 +512,8 @@ export function stamp(s: GameState): Grade | null {
   // ya no se citan artículos: el provisional siempre deja pendiente el padrón
   if (verdict === 'PROV') cur.missingDoc = 'padron';
   const wanted = bulletinToday(s)?.faces.find((f) => f.appt === a.id);
-  const g: Grade = wanted ? { result: 'error', message: `Dejó marchar a ${APPLICANTS[a.applicant].name}, en busca y captura por «${wanted.crime}». Había que detenerlo.`, articles: [] } : grade({ verdict, attached: cur.attached, missingDoc: cur.missingDoc }, known, alternatives, v.mode, (ctx.prov?.extensions ?? 0) < 1);
+  const badReason = verdict === 'NO' && cur.mustJustify && !!cur.reason && !known.canSI && !known.noReasons.includes(cur.reason);
+  const g: Grade = badReason ? { result: 'error', message: `El NO era correcto, pero el motivo no: le citó el ${artLabel(cur.reason!)} y lo que fallaba era ${known.noReasons.map(artLabel).join(', ')}. Ya está recurriendo.`, articles: known.noReasons } : wanted ? { result: 'error', message: `Dejó marchar a ${APPLICANTS[a.applicant].name}, en busca y captura por «${wanted.crime}». Había que detenerlo.`, articles: [] } : grade({ verdict, attached: cur.attached, missingDoc: cur.missingDoc }, known, alternatives, v.mode, (ctx.prov?.extensions ?? 0) < 1);
 
   const signature = verdict === 'PROV';
   if (signature) s.signatures[s.day] = a.id;
@@ -492,6 +544,13 @@ export function stamp(s: GameState): Grade | null {
   const reply = v.onStamp?.[verdict];
   if (reply) cur.log.push({ who: 'p', text: reply });
   if (verdict === 'SI' && v.gift && !s.wall.some((w) => w.label === v.gift!.label)) s.wall.push({ ...v.gift, day: s.day });
+  const fl = v.flagOnStamp?.[verdict];
+  if (fl) setFlag(s, fl);
+  // decirle que no a Don Ramiro cuenta como desplante a la Familia
+  if (a.id === 'h7-ramiro' && verdict === 'NO') s.mafiaRefused = (s.mafiaRefused ?? 0) + 1;
+  // el inspector encubierto: si se quedó su sobre, está perdido
+  if (cur.bribe === 'kept' && a.id === 'd8-inspector') setFlag(s, 'inspectorCaught');
+  if (cur.bribe === 'returned' && a.id === 'd8-inspector') setFlag(s, 'inspectorPassed');
   // los trabajitos de la Familia
   for (const t of tasksToday(s)) {
     if (t.to !== a.id || t.status !== 'pending' || (t.kind !== 'mafia-yes' && t.kind !== 'mafia-no')) continue;
@@ -511,6 +570,7 @@ export function firedReason(s: GameState): string | null {
   const today = s.records.filter((r) => r.day === s.day && r.grade.result === 'error').length;
   const total = s.records.filter((r) => r.grade.result === 'error').length;
   const caught = s.records.filter((r) => r.bribe?.kept && r.grade.result === 'error').length;
+  if (flag(s, 'inspectorCaught')) return 'El señor del sobre era el inspector Garrido, de Inspección de Servicios. Lo llevaba todo grabado en un bolígrafo. Te detienen esa misma tarde. El bolígrafo sale en el telediario.';
   if (caught >= 2) return 'Inspección ha cruzado tus sobres con tus expedientes mal resueltos. Dos veces. Te detienen en la misma ventanilla, delante de la cola. Alguien aplaude. Otro graba.';
   if (today >= FIRE_DAY) return `${today} errores en un solo día. Doña Remedios te llama a su despacho: «No es nada personal; es que el decreto de mañana ya no te incluye». Te despiden. Tu sustituto empieza a las 9:00.`;
   if (total >= FIRE_TOTAL) return `${total} errores de auditoría acumulados. Jefatura te despide «por falta de adaptación a la normativa cambiante». La normativa cambia mañana otra vez; tú ya no.`;
@@ -537,7 +597,8 @@ export interface IncomeLine { label: string; amount: number }
 
 /** Multa que le tocó a cada error del día, en orden (la primera es un aviso). */
 export function finesOfDay(s: GameState, day: DayNum): { appointment: string; amount: number; message: string }[] {
-  return s.records.filter((r) => r.day === day && r.grade.result === 'error').map((r, k) => ({ appointment: r.appointment, amount: penaltyFor(k), message: r.grade.message }));
+  const x = (s.events ?? []).some((e) => e.day === day && e.kind === 'vigilancia') ? 2 : 1;
+  return s.records.filter((r) => r.day === day && r.grade.result === 'error').map((r, k) => ({ appointment: r.appointment, amount: penaltyFor(k) * x, message: r.grade.message }));
 }
 
 export function dayIncome(s: GameState, day: DayNum): { lines: IncomeLine[]; total: number } {
@@ -558,6 +619,8 @@ export function dayIncome(s: GameState, day: DayNum): { lines: IncomeLine[]; tot
       if (r.grade.result === 'error') lines.push({ label: `Inspección · expediente por cohecho (${name})`, amount: -ECONOMY.bribeFine });
     }
   }
+  if (day === 8 && flag(s, 'inspectorPassed')) lines.push({ label: 'Felicitación de Inspección (el del sobre era un inspector)', amount: 50 });
+  if (day === 7 && flag(s, 'familiaDeal')) lines.push({ label: 'Adelanto de Don Ramiro («para que no le falte de nada»)', amount: 300 });
   // recados y sobres de la Familia
   for (const t of (s.tasks ?? []).filter((x) => x.day === day && x.status === 'done')) {
     lines.push(t.kind === 'deliver' ? { label: `Propina por el recado (${t.item})`, amount: t.pay } : { label: 'Sobre sin remite de «la Familia»', amount: t.pay });
@@ -676,6 +739,28 @@ export function summary(s: GameState) {
   const errors = s.records.filter((r) => r.grade.result === 'error').length;
   const missed = s.records.filter((r) => r.grade.result === 'missed').length;
   return { paid, debt, errors, missed, cases: s.records.length };
+}
+
+/** Final del modo historia según lo que ha decidido en las dos semanas. */
+export function endingOf(s: GameState): string {
+  const errors = s.records.filter((r) => r.grade.result === 'error').length;
+  const denials = s.records.filter((r) => r.mode === 'application' && r.verdict === 'NO' && !r.detained).length;
+  if (flag(s, 'familiaDeal') && !(s.mafiaRefused ?? 0)) return 'familia';
+  if (flag(s, 'leak') && flag(s, 'resistHelped')) return 'revolucion';
+  if (flag(s, 'leak')) return 'escandalo';
+  if (flag(s, 'alcaldeSI') || flag(s, 'remediosHelped')) return 'ascenso';
+  if (errors <= 3 && denials >= 18) return 'ejemplar';
+  if (finalSavings(s) >= 250) return 'lieja';
+  return 'lunes';
+}
+
+const ENDINGS_KEY = 'decreto-de-manana.endings.v1';
+/** Finales que ha visto alguna vez (en este navegador). */
+export function seenEndings(add?: string): string[] {
+  let seen: string[] = [];
+  try { seen = JSON.parse(localStorage.getItem(ENDINGS_KEY) ?? '[]'); } catch { /* nada */ }
+  if (add && !seen.includes(add)) { seen.push(add); try { localStorage.setItem(ENDINGS_KEY, JSON.stringify(seen)); } catch { /* nada */ } }
+  return seen;
 }
 
 /** Tres consecuencias crueles, deducidas de lo que ha pasado. */

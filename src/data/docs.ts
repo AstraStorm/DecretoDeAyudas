@@ -51,6 +51,26 @@ export function idCard(o: IdSpec): DocDef {
   };
 }
 
+/** Pasaporte: vale como documento de identidad (lleva también el número personal). */
+export function passport(o: IdSpec & { passNo: string }): DocDef {
+  const d = idCard(o);
+  return {
+    ...d, type: 'pasaporte', title: o.nationality === 'ESP' ? 'Pasaporte · Reino de España' : `Pasaporte · ${o.birthplace.country}`,
+    lines: [['Pasaporte', o.passNo], ...d.lines.filter(([k]) => k !== 'Domicilio').map(([k, v]) => (k === 'DNI' || k === 'NIE' ? ['Nº personal', v] as [string, string] : [k, v] as [string, string]))],
+  };
+}
+
+/** Carnet de conducir: tiene foto y número, pero NO es documento de identidad para este trámite. */
+export function license(o: IdSpec): DocDef {
+  const d = idCard(o);
+  return {
+    id: o.id, type: 'carnet', title: 'Permiso de conducción',
+    lines: [['Apellidos', o.surname.toUpperCase()], ['Nombre', o.name.toUpperCase()], ['Nacimiento', d.lines.find(([k]) => k === 'Nacimiento')![1]], ['DNI/NIE', o.number], ['Validez', d.lines.find(([k]) => k === 'Validez')![1]], ['Clase', 'B']],
+    facts: { dni: o.number.replace(/\W/g, '') },
+    photo: o.photo,
+  };
+}
+
 export interface PaySpec {
   id: string;
   company: string;

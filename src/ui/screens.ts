@@ -4,8 +4,8 @@ import { APPLICANTS, CAMPAIGN_DAYS, DAYS } from '../data/cases';
 import { ARTICLES, DECREES } from '../data/decrees';
 import { mafiaNote } from '../engine/tasks';
 import { bulletinToday, tasksToday } from '../engine/state';
-import { appointmentById, consequences, dayIncome, dayNumber, FIRE_DAY, FIRE_TOTAL, finalSavings, finesOfDay, firedReason, household, isEndless, offersFor, ownedBefore, savingsAtNight, summary, type GameState } from '../engine/state';
-import { EPILOGUE, expensesFor } from '../data/story';
+import { appointmentById, consequences, dayIncome, dayNumber, endingOf, seenEndings, FIRE_DAY, FIRE_TOTAL, finalSavings, finesOfDay, firedReason, household, isEndless, offersFor, ownedBefore, savingsAtNight, summary, type GameState } from '../engine/state';
+import { ENDINGS, EPILOGUE, expensesFor } from '../data/story';
 import { artLabel } from '../engine/rules';
 import { esc, giftSVG, rich } from './paper';
 
@@ -18,11 +18,11 @@ export function titleScreen(hasSave: boolean, canContinueLabel: string): string 
         <h1>DECRETO<br>DE MAÑANA</h1>
         <p class="title__sub">Ayuntamiento de Valdemora · Ventanilla 4 · Ayudas al alquiler</p>
         <div class="title__btns">
-          <button type="button" class="big-btn" data-act="new">Nueva partida</button>
+          <button type="button" class="big-btn" data-act="new">Modo historia</button>
           <button type="button" class="big-btn big-btn--endless" data-act="new-endless" title="Sin campaña: decretos y gente generados, hasta que aguante">Modo infinito ∞</button>
           <button type="button" class="big-btn big-btn--alt" data-act="continue" ${hasSave ? '' : 'disabled'}>Continuar${hasSave ? ` <small>${esc(canContinueLabel)}</small>` : ''}</button>
         </div>
-        <p class="title__note">Cinco días de decretos. Después, los que hagan falta.<br>Hoy cobran los de aquí. Mañana, quien diga el Gobierno.</p>
+        <p class="title__note">Modo historia: dos semanas de decretos, la Familia, los Vecinos sin Decreto, la prensa… y siete finales.<br>Modo infinito: decretos y gente sin fin, hasta que aguante.</p>
       </div>
     </div>`;
 }
@@ -125,7 +125,12 @@ export function finalScreen(s: GameState): string {
     <div class="flicker" aria-hidden="true"></div>
     <div class="screen final">
       <div class="report report--final">
-        <div class="report__head">INFORME DE GESTIÓN · SEMANA 10 <span>Confidencial (se filtrará)</span></div>
+        <div class="report__head">INFORME DE GESTIÓN · SEMANA 11 <span>Confidencial (se filtrará)</span></div>
+        ${(() => {
+          const id = endingOf(s);
+          const seen = seenEndings(id);
+          return `<div class="ending"><div class="ending__label">FINAL ${seen.length}/${Object.keys(ENDINGS).length} DESCUBIERTOS</div><h2>${esc(ENDINGS[id].title)}</h2><p>${esc(ENDINGS[id].text)}</p><div class="ending__list">${Object.entries(ENDINGS).map(([k, e]) => `<span class="${seen.includes(k) ? 'on' : ''} ${k === id ? 'now' : ''}">${seen.includes(k) ? esc(e.title) : '???'}</span>`).join('')}</div></div>`;
+        })()}
         <div class="kpis">
           <div class="kpi" style="--i:0;--gap:0.2s"><b data-count="${sum.paid}" data-suffix=" €">${sum.paid} €</b><span>Ayudas pagadas (${s.payments.length})</span></div>
           <div class="kpi" style="--i:1;--gap:0.2s"><b data-count="${sum.debt}" data-suffix=" €">${sum.debt} €</b><span>Deudas generadas</span></div>

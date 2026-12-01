@@ -7,6 +7,7 @@ import { bp, envelope, eviction, familyBook, idCard, padron, payslip } from './d
 import { CAMEO_ADDRESSES, CAMEO_APPLICANTS, CAMEO_APPOINTMENTS, CAMEO_DOCS } from './cameos';
 import { CAMEO2_ADDRESSES, CAMEO2_APPLICANTS, CAMEO2_APPOINTMENTS, CAMEO2_DOCS } from './cameos2';
 import { CAMEO3_ADDRESSES, CAMEO3_APPLICANTS, CAMEO3_APPOINTMENTS, CAMEO3_DOCS } from './cameos3';
+import { STORY2_ADDRESSES, STORY2_APPLICANTS, STORY2_APPOINTMENTS, STORY2_DAYS, STORY2_DOCS } from './story2';
 
 export const ADDRESSES: Record<string, AddressInfo> = {
   'c-sauce-7': { id: 'c-sauce-7', label: 'C/ del Sauce, 7, 3º B' },
@@ -605,8 +606,8 @@ export const APPOINTMENTS: Appointment[] = [
 ];
 
 /** Cuántas personas sin guion (generadas) se suman a la cola de cada día de campaña. */
-export const EXTRA_PEOPLE: Record<number, number> = { 1: 1, 2: 2, 3: 2, 4: 2, 5: 2 };
-export const CAMPAIGN_DAYS = 5;
+export const EXTRA_PEOPLE: Record<number, number> = { 1: 1, 2: 2, 3: 2, 4: 2, 5: 2, 6: 3, 7: 3, 8: 2, 9: 2, 10: 3 };
+export const CAMPAIGN_DAYS = 10;
 
 // los colegas: cuatro personajes que salen en un día al azar de cada partida (ver cameos.ts y gen.ts)
 Object.assign(ADDRESSES, CAMEO_ADDRESSES);
@@ -621,3 +622,9 @@ Object.assign(ADDRESSES, CAMEO3_ADDRESSES);
 Object.assign(APPLICANTS, CAMEO3_APPLICANTS);
 for (const d of CAMEO3_DOCS) DOCS[d.id] = d;
 APPOINTMENTS.push(...CAMEO3_APPOINTMENTS);
+// segunda semana del modo historia (días 6-10)
+Object.assign(ADDRESSES, STORY2_ADDRESSES);
+Object.assign(APPLICANTS, STORY2_APPLICANTS);
+for (const d of STORY2_DOCS) DOCS[d.id] = d;
+Object.assign(DAYS, STORY2_DAYS);
+APPOINTMENTS.push(...STORY2_APPOINTMENTS);

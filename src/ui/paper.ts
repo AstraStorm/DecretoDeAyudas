@@ -230,6 +230,47 @@ export function paperHTML(d: DocDef, owner?: Applicant): string {
     </div>`;
   }
 
+  if (d.type === 'pasaporte') {
+    const esp = val(d, 'Nacionalidad') === 'ESP';
+    const full = `${val(d, 'Nombre')} ${val(d, 'Apellidos')}`;
+    const num = val(d, 'Nº personal');
+    return `<div class="paper passport ${esp ? '' : 'passport--foreign'}" ${style}>
+      <div class="passport__band">${esp ? 'UNIÓN EUROPEA · REINO DE ESPAÑA' : esc(d.title.split('·')[1]?.trim().toUpperCase() ?? '')} · PASAPORTE / PASSPORT</div>
+      <div class="passport__body">
+        ${fld('photo', lookKey(d.photo ?? owner?.look ?? ({} as Look)), photo(owner, d.photo), 'data-block')}
+        <div class="passport__fields">
+          <div class="idf"><small>PASAPORTE Nº</small><b>${esc(val(d, 'Pasaporte'))}</b></div>
+          <div class="idf"><small>APELLIDOS / SURNAME</small><b>${fld('name', full, esc(val(d, 'Apellidos')))}</b></div>
+          <div class="idf"><small>NOMBRE / GIVEN NAMES</small><b>${fld('name', full, esc(val(d, 'Nombre')))}</b></div>
+          <div class="idf idf--row"><span><small>NACIONALIDAD</small><b class="idnat">${esc(val(d, 'Nacionalidad'))}</b></span><span><small>NACIMIENTO</small><b>${esc(val(d, 'Nacimiento'))}</b></span></div>
+          <div class="idf"><small>LUGAR DE NACIMIENTO</small><b>${esc(val(d, 'Lugar de nacimiento'))}</b></div>
+          <div class="idf idf--row"><span><small>Nº PERSONAL</small><b class="idnum">${fld('num', num, esc(num))}</b></span><span><small>VALIDEZ</small><b class="idvalid">${fld('valid', d.facts?.validUntil ?? '', esc(val(d, 'Validez')))}</b></span></div>
+        </div>
+      </div>
+      <pre class="idcard__mrz">P&lt;${esc(val(d, 'Nacionalidad'))}${esc(val(d, 'Apellidos').replace(/ /g, '<'))}&lt;&lt;${esc(val(d, 'Nombre').replace(/ /g, '<'))}&lt;&lt;&lt;&lt;&lt;&lt;
+${esc(val(d, 'Pasaporte'))}&lt;${esc(val(d, 'Nacionalidad'))}&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;</pre>
+    </div>`;
+  }
+
+  if (d.type === 'carnet') {
+    const full = `${val(d, 'Nombre')} ${val(d, 'Apellidos')}`;
+    const num = val(d, 'DNI/NIE');
+    return `<div class="paper license" ${style}>
+      <div class="license__band"><span class="license__eu">E</span><b>PERMISO DE CONDUCCIÓN</b><small>REINO DE ESPAÑA</small></div>
+      <div class="license__body">
+        ${fld('photo', lookKey(d.photo ?? owner?.look ?? ({} as Look)), photo(owner, d.photo), 'data-block')}
+        <div class="passport__fields">
+          <div class="idf"><small>1. APELLIDOS</small><b>${fld('name', full, esc(val(d, 'Apellidos')))}</b></div>
+          <div class="idf"><small>2. NOMBRE</small><b>${fld('name', full, esc(val(d, 'Nombre')))}</b></div>
+          <div class="idf"><small>3. NACIMIENTO</small><b>${esc(val(d, 'Nacimiento'))}</b></div>
+          <div class="idf idf--row"><span><small>4b. VALIDEZ</small><b>${fld('valid', d.facts?.validUntil ?? '', esc(val(d, 'Validez')))}</b></span><span><small>5. DNI/NIE</small><b class="idnum">${fld('num', num, esc(num))}</b></span></div>
+          <div class="idf"><small>9. CLASE</small><b>B 🚗</b></div>
+        </div>
+      </div>
+      <div class="license__note">Válido para conducir. <b>No</b> es documento de identidad para trámites de ayudas.</div>
+    </div>`;
+  }
+
   if (d.type === 'busca') {
     return `<div class="paper wanted" ${style}>
       <div class="wanted__head"><span>POLICÍA LOCAL · VALDEMORA</span><b>BUSCA Y CAPTURA</b></div>
@@ -278,6 +319,8 @@ export function closedHTML(d: DocDef, owner?: Applicant): string {
   if (d.type === 'dni') {
     return `<div class="closed closed--card ${/^NIE/.test(d.title) ? 'closed--nie' : ''} ${/fotocopia/i.test(d.title) ? 'closed--copy' : ''}" style="--rot:${rot.toFixed(1)}deg">${photo(owner)}<span>${/^NIE/.test(d.title) ? 'NIE' : 'DNI'}</span></div>`;
   }
+  if (d.type === 'pasaporte') return `<div class="closed closed--passport ${/ESP/.test(d.lines.find(([k]) => k === 'Nacionalidad')?.[1] ?? '') ? '' : 'closed--passport-foreign'}" style="--rot:${rot.toFixed(1)}deg"><span>PASAPORTE</span></div>`;
+  if (d.type === 'carnet') return `<div class="closed closed--card closed--license" style="--rot:${rot.toFixed(1)}deg">${photo(owner, d.photo)}<span>B 🚗</span></div>`;
   if (d.type === 'sobre') return `<div class="closed closed--envelope" style="--rot:${rot.toFixed(1)}deg"><span>✉ Sobre</span></div>`;
   if (d.type === 'resguardo') return `<div class="closed closed--ticket" style="--rot:${rot.toFixed(1)}deg">${BARCODE(d.id)}<span>Resguardo</span></div>`;
   if (d.type === 'nota') return `<div class="closed closed--postit" style="--rot:${rot.toFixed(1)}deg"><span>Nota</span></div>`;
@@ -286,7 +329,7 @@ export function closedHTML(d: DocDef, owner?: Applicant): string {
 
 export const DOC_ICON: Record<DocDef['type'], string> = {
   dni: '🪪', nomina: '💶', padron: '🏛', resguardo: '🧾', desahucio: '⚖', ficha: '🗂', familia: '📗',
-  carta: '✉', aviso: '⚠', registro: '📋', listado: '📜', nota: '📌', mojado: '💧', sobre: '💰', multa: '🖨', resolucion: '🗎', busca: '🚨',
+  carta: '✉', aviso: '⚠', registro: '📋', listado: '📜', nota: '📌', mojado: '💧', sobre: '💰', multa: '🖨', resolucion: '🗎', busca: '🚨', pasaporte: '📕', carnet: '🚗',
 };
 
 /** Retrato plano tras el cristal de la ventanilla, con partes animables:

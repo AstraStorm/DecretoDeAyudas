@@ -394,3 +394,47 @@ body:has(.desk-screen) .lamp { left: 196px; width: 150px; }
 .police-note__jefa { font: 13px 'Segoe Print', 'Comic Sans MS', cursive; color: #c9d0e0; }
 .big-btn--endless { background: #5a2a8a; box-shadow: 0 3px 0 #321650; }
 .big-btn--endless:hover:not(:disabled) { background: #6f38a8; }
+
+/* ------------------------------------------------------------ pasaporte y carnet de conducir */
+.doc:not(.doc--folded) > .paper.passport { width: 350px; }
+.passport { padding: 0; background: linear-gradient(135deg, #f7f0f4, #e9dce6); border: 1px solid #8a5a7a; border-radius: 6px; font-family: var(--sans); color: #2a1d2a; overflow: hidden; }
+.passport::after { display: none; }
+.passport__band { background: #6a1a2e; color: #f1d9a0; font: 700 9px var(--sans); letter-spacing: 0.08em; padding: 5px 10px; }
+.passport--foreign .passport__band { background: #1f4a3a; }
+.passport--foreign { background: linear-gradient(135deg, #eef6f0, #d6e8dc); border-color: #3f7a4a; }
+.passport__body { display: grid; grid-template-columns: 92px 1fr; gap: 10px; padding: 8px 10px; }
+.passport__fields { display: flex; flex-direction: column; gap: 3px; }
+.closed--passport { width: 96px; height: 130px; border-radius: 6px; background: linear-gradient(135deg, #7a1e34, #4a0e1e); display: grid; place-items: center; box-shadow: inset 0 0 0 3px rgba(241, 217, 160, 0.4); }
+.closed--passport span { color: #f1d9a0; font: 700 11px var(--sans); letter-spacing: 0.12em; }
+.closed--passport-foreign { background: linear-gradient(135deg, #2f6b4a, #1a3f2a); }
+.doc:not(.doc--folded) > .paper.license { width: 340px; }
+.license { padding: 0; background: linear-gradient(135deg, #fbe6ec, #f2c9d6); border: 1px solid #c97a94; border-radius: 12px; font-family: var(--sans); overflow: hidden; }
+.license::after { display: none; }
+.license__band { display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: rgba(255, 255, 255, 0.5); border-bottom: 1px solid #c97a94; }
+.license__band b { font: 900 12px var(--sans); color: #8a1e3e; }
+.license__band small { font: 700 8px var(--sans); margin-left: auto; color: #8a1e3e; }
+.license__eu { width: 22px; height: 16px; background: #1f3d8a; color: #ffd23f; font: 700 10px var(--sans); display: grid; place-items: center; border-radius: 2px; }
+.license__body { display: grid; grid-template-columns: 92px 1fr; gap: 10px; padding: 8px 10px; }
+.license__note { font: 9px var(--mono); color: #8a1e3e; padding: 0 10px 6px; }
+.closed--license { background: linear-gradient(135deg, #fbe6ec, #f2c9d6); border-color: #c97a94; }
+.closed--license span { color: #8a1e3e; font-size: 14px; }
+.reason select { border: 2px solid #b3261e; }
+
+/* ------------------------------------------------------------ sucesos del día */
+body.blackout .flicker { opacity: 1 !important; background: rgba(4, 6, 8, 0.82) !important; mix-blend-mode: normal !important; }
+body.blackout .lamp__tube { background: #6e7570; box-shadow: none; }
+body.blackout .lamp__cone, body.blackout .motes { opacity: 0; }
+.tb-event { color: #ffd23f; font-weight: 700; }
+.window__glass.cracked::after {
+  background:
+    linear-gradient(115deg, rgba(255, 255, 255, 0.3) 0 16%, transparent 16% 38%, rgba(255, 255, 255, 0.12) 38% 44%, transparent 44%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cg stroke='white' stroke-width='1.4' fill='none' opacity='0.85'%3E%3Cpath d='M120 70 L80 20 M120 70 L170 30 M120 70 L190 90 M120 70 L160 150 M120 70 L100 190 M120 70 L40 120 M120 70 L20 60'/%3E%3Cpath d='M105 52 L135 50 L148 75 L132 98 L104 92 L95 70Z'/%3E%3Cpath d='M90 35 L150 38 L175 80 L150 125 L95 120 L70 80Z' opacity='0.6'/%3E%3C/g%3E%3C/svg%3E") center / cover no-repeat;
+}
+.ending { background: #1d1a18; color: #f4e6d0; padding: 16px 20px; margin: 4px 0 16px; border-left: 6px solid #ffd23f; }
+.ending__label { font: 700 11px var(--mono); letter-spacing: 0.15em; color: #ffd23f; }
+.ending h2 { margin: 4px 0 8px; font: 900 30px var(--serif); }
+.ending p { font: 17px/1.5 var(--serif); margin: 0 0 10px; }
+.ending__list { display: flex; flex-wrap: wrap; gap: 6px; }
+.ending__list span { font: 11px var(--mono); padding: 3px 7px; border: 1px solid #5a5040; color: #8a8070; }
+.ending__list span.on { color: #f4e6d0; border-color: #c9a227; }
+.ending__list span.now { background: #ffd23f; color: #1d1a18; }

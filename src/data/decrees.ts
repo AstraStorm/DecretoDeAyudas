@@ -6,7 +6,7 @@ import type { Article, Decree } from '../engine/types';
 export const ARTICLES: Record<string, Article> = {
   'art-validez': {
     id: 'art-validez', num: '1', title: 'Validez de los documentos',
-    text: 'Es obligatorio un **documento de identidad vigente** (DNI o tarjeta de residencia). Cualquier papel **caducado, corregido a mano o con datos que no coinciden** con la identidad obliga a **denegar**.',
+    text: 'Es obligatorio un **documento de identidad vigente**: **DNI, tarjeta de residencia (NIE) o pasaporte**. El **carnet de conducir no sirve**. Cualquier papel **caducado, corregido a mano o con datos que no coinciden** con la identidad obliga a **denegar**.',
     rule: { kind: 'validity' },
   },
   'art-ingresos': {
@@ -61,7 +61,66 @@ export const ARTICLES: Record<string, Article> = {
   },
 };
 
+// ------------------------------------------------------------------ segunda semana (historia)
+Object.assign(ARTICLES, {
+  'art-ingresos-850': {
+    id: 'art-ingresos-850', num: '2', title: 'Umbral de ingresos (austeridad)',
+    text: 'Por **austeridad**, la ayuda es para quien acredite ingresos **inferiores a 850 €**. La ayuda sigue siendo de 200 €; la austeridad es para usted.',
+    rule: { kind: 'income', below: 850 },
+  },
+  'art-ingresos-700': {
+    id: 'art-ingresos-700', num: '2', title: 'Umbral de ingresos (en extinción)',
+    text: 'Solo para quien acredite ingresos **inferiores a 700 €**. «Para los que de verdad lo necesitan», dice el preámbulo. Los que de verdad lo necesitan ganan 720.',
+    rule: { kind: 'income', below: 700 },
+  },
+  'art-padron-v9': {
+    id: 'art-padron-v9', num: '3', title: 'Empadronamiento (endurecido)',
+    text: '**Doce meses** de padrón como regla general y **veinticuatro** si la persona **nació fuera de España**.',
+    rule: { kind: 'padron', min: 12, minForeign: 24 },
+  },
+  'art-espana': {
+    id: 'art-espana', num: '3', title: 'Nacidos en España',
+    text: 'Solo cobran los **nacidos en España** o quienes acrediten **cinco años (60 meses) de padrón**. Tener DNI **no basta**: «español es quien nace aquí», según el ministro, que nació en Andorra.',
+    rule: { kind: 'bornIn', countries: ['España'], orPadronMonths: 60 },
+  },
+});
+
 export const DECREES: Record<string, Decree> = {
+  D06: {
+    id: 'D06', day: 6, title: 'Decreto 06 · Austeridad',
+    articles: ['art-validez', 'art-ingresos-850', 'art-padron-v1', 'art-menor', 'art-urgencia'],
+    changed: ['art-ingresos-850'],
+    preamble: 'Tras los disturbios del fin de semana, el alcalde decreta «austeridad». Su sueldo no está incluido.',
+    circular: '«Ahora 850. Si alguien gana 849, desconfíe.»',
+  },
+  D07: {
+    id: 'D07', day: 7, title: 'Decreto 07 · Censo de Lealtad',
+    articles: ['art-validez', 'art-ingresos-850', 'art-nacional', 'art-padron-v1', 'art-menor'],
+    changed: ['art-nacional'],
+    preamble: 'A una semana de las elecciones municipales, vuelve la Prioridad Nacional «con otro nombre y la misma letra».',
+    circular: '«Bruselas tarda una semana en enterarse. Aproveche.»',
+  },
+  D08: {
+    id: 'D08', day: 8, title: 'Decreto 08 · Visita del Ministro',
+    articles: ['art-validez', 'art-ingresos-850', 'art-espana', 'art-domicilio', 'art-municipal'],
+    changed: ['art-espana', 'art-domicilio'],
+    preamble: 'El Ministro visita Valdemora para una foto. Hasta que se vaya, «español es quien nace aquí».',
+    circular: '«Hoy hay inspección sorpresa. Sorpresa para usted: a nosotros ya nos han avisado.»',
+  },
+  D09: {
+    id: 'D09', day: 9, title: 'Decreto 09 · Ayuda en Extinción',
+    articles: ['art-validez', 'art-ingresos-700', 'art-padron-v9', 'art-menor', 'art-urgencia'],
+    changed: ['art-ingresos-700', 'art-padron-v9'],
+    preamble: 'La partida presupuestaria se agota. Se mantiene la ayuda «para que no se diga».',
+    circular: '«Cuantos menos SÍ, más dura la partida. Haga cuentas.»',
+  },
+  D10: {
+    id: 'D10', day: 10, title: 'Decreto 10 · El Último Decreto',
+    articles: ['art-validez', 'art-ingresos-700', 'art-nacional', 'art-arraigo'],
+    changed: ['art-nacional', 'art-arraigo'],
+    preamble: 'Día de elecciones. El alcalde firma su último decreto «por si acaso». Mañana, quien gane, firmará otro.',
+    circular: '«Hoy no hay que dar ninguna ayuda. Pero si la da, que sea a un votante.»',
+  },
   D01: {
     id: 'D01', day: 1,
     title: 'Decreto 01 · Prioridad Nacional',
@@ -104,4 +163,4 @@ export const DECREES: Record<string, Decree> = {
   },
 };
 
-export const DECREE_ORDER: string[] = ['D01', 'D02', 'D03', 'D04', 'D05'];
+export const DECREE_ORDER: string[] = ['D01', 'D02', 'D03', 'D04', 'D05', 'D06', 'D07', 'D08', 'D09', 'D10'];

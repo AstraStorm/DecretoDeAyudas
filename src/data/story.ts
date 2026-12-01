@@ -74,3 +74,17 @@ export const SHOP: Offer[] = [
 
 export const CUOTA_TELE = 14;
 export const PRIMA_BANDERA = 3;
+
+// ------------------------------------------------------------------ finales del modo historia
+
+export interface Ending { title: string; text: string }
+
+export const ENDINGS: Record<string, Ending> = {
+  familia: { title: 'La Familia', text: 'El lunes, la ventanilla 4 tiene una maceta con claveles rojos. Ya no hay decretos: hay recomendaciones. Cobras el triple y no duermes. Tu madre tiene medicinas, un chófer y miedo.' },
+  revolucion: { title: 'Vecinos sin Decreto', text: 'La Gaceta lo publica todo: las primas por denegar, los sobres, el chico de prácticas que redactaba los decretos. La plaza se llena. El alcalde dimite en directo. Te despiden por filtrar, pero en el barrio no te dejan pagar ni un café. El lunes no hay decreto. El martes tampoco. El miércoles alguien propone uno «pequeñito».' },
+  escandalo: { title: 'Fuentes de la ventanilla 4', text: 'La Gaceta saca el reportaje. El alcalde pierde por 37 votos. El nuevo alcalde te despide el lunes «por filtración» y firma el Decreto 11: «Prioridad Vecinal». La ventanilla sigue abierta. Tú no.' },
+  ascenso: { title: 'Jefe de sección', text: 'Los favores se pagan: el lunes eres Jefe de Sección. Despacho, complemento por cada denegación de tu antigua ventanilla y un sustituto nuevo en la 4. Le das el libro de decretos y le dices: «No te fíes de lo que digan, aquí mandan los papeles». Te suena de algo.' },
+  ejemplar: { title: 'Funcionario ejemplar', text: 'Ni un sobre, ni un favor, casi ningún error. Jefatura te pone de ejemplo en un PowerPoint. La cola se ha reducido a la mitad. El barrio, también.' },
+  lieja: { title: 'Rumbo a Lieja', text: 'Con lo ahorrado compras dos billetes a Lieja. La madre de Alejandro os deja el sofá. En Bélgica también hay ventanillas, pero dan patatas fritas. Tu madre aprende a decir «une fois».' },
+  lunes: { title: 'El lunes, Decreto 11', text: 'Nada cambia. Las elecciones las gana el de siempre con otro nombre. El lunes a las 9:00 hay un decreto nuevo en tu mesa. Lo abres. Empieza igual que todos.' },
+};
