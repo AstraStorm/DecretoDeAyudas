@@ -694,11 +694,17 @@ function ensureDays(seed: number, upTo: number): void {
       const r = mulberry(seed * 31 + n * 977);
       const day = DAYS[n];
       // cada partida, la gente fija llega en otro orden
+      // los colegas caen cada partida en un día distinto (se decide al montar el día 1)
+      if (n === 1) {
+        const rc = mulberry(seed * 13 + 7);
+        for (const c of APPOINTMENTS.filter((a) => a.id.startsWith('c-'))) c.day = 1 + Math.floor(rc() * CAMPAIGN_DAYS);
+      }
       const ordered = APPOINTMENTS.filter((a) => a.day === n);
       // (se parte de un orden fijo, por id, para que la misma semilla dé siempre el mismo orden)
       const story = [...ordered].sort((x, y) => (x.id < y.id ? -1 : 1)).map((a) => ({ a, k: r() })).sort((x, y) => x.k - y.k).map((x) => x.a);
       const first = APPOINTMENTS.indexOf(ordered[0]);
-      APPOINTMENTS.splice(first, ordered.length, ...story);
+      for (const a of ordered) APPOINTMENTS.splice(APPOINTMENTS.indexOf(a), 1);
+      APPOINTMENTS.splice(first, 0, ...story);
       for (let i = 0; i < (EXTRA_PEOPLE[n] ?? 0); i++) {
         const a = generatePerson(r, `g${n}p${i}`, { day: n, date: day.date, decreeId: day.decree });
         // después de los personajes fijos, que con la jornada por reloj no hay que perderse

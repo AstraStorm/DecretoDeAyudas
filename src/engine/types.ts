@@ -143,7 +143,7 @@ export type HistoryCondition =
 
 /** Regalo que deja la persona si se le concede la ayuda (se cuelga en la pared). */
 export interface Gift {
-  kind: 'gato' | 'casa' | 'sol' | 'flores' | 'corazon' | 'postal' | 'estampita' | 'marcapaginas' | 'iman' | 'comedor' | 'foto';
+  kind: 'gato' | 'casa' | 'sol' | 'flores' | 'corazon' | 'postal' | 'estampita' | 'marcapaginas' | 'iman' | 'comedor' | 'foto' | 'chapa' | 'chapa-politica' | 'skin' | 'ficha';
   label: string;
 }
 

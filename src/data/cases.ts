@@ -4,6 +4,7 @@
 // gente al azar en cada día y crea los días del modo infinito.
 import type { AddressInfo, Applicant, Appointment, DaySetup, DocDef } from '../engine/types';
 import { bp, envelope, eviction, familyBook, idCard, padron, payslip } from './docs';
+import { CAMEO_ADDRESSES, CAMEO_APPLICANTS, CAMEO_APPOINTMENTS, CAMEO_DOCS } from './cameos';
 
 export const ADDRESSES: Record<string, AddressInfo> = {
   'c-sauce-7': { id: 'c-sauce-7', label: 'C/ del Sauce, 7, 3º B' },
@@ -604,3 +605,9 @@ export const APPOINTMENTS: Appointment[] = [
 /** Cuántas personas sin guion (generadas) se suman a la cola de cada día de campaña. */
 export const EXTRA_PEOPLE: Record<number, number> = { 1: 1, 2: 2, 3: 2, 4: 2, 5: 2 };
 export const CAMPAIGN_DAYS = 5;
+
+// los colegas: cuatro personajes que salen en un día al azar de cada partida (ver cameos.ts y gen.ts)
+Object.assign(ADDRESSES, CAMEO_ADDRESSES);
+Object.assign(APPLICANTS, CAMEO_APPLICANTS);
+for (const d of CAMEO_DOCS) DOCS[d.id] = d;
+APPOINTMENTS.push(...CAMEO_APPOINTMENTS);
