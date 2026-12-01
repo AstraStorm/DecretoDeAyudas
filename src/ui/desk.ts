@@ -948,7 +948,8 @@ export class DeskView {
         ids.forEach((d, i) => setTimeout(() => this.handBack(d), i * 160));
         return;
       }
-      case 'ask': sfx.click(); ask(s, id); break;
+      // al preguntar, deja lo que estaba contando y contesta a eso
+      case 'ask': sfx.click(); this.hushPerson(); ask(s, id); break;
       case 'tab': if (this.bookTab !== id) { sfx.flip(); this.flipBook = true; this.flipDir = 'next'; } this.bookTab = id; this.bookPage = 0; break;
       case 'attach': {
         const on = !s.current?.attached.includes(id);
