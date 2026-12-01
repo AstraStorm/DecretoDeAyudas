@@ -1,31 +1,112 @@
-// Tutorial guiado la primera vez que se abre la ventanilla. Ilumina una zona
-// de la pantalla, explica qué hace y espera a que el jugador pulse «Siguiente»
-// (o a que haga la acción pedida).
-import { esc } from './paper';
+// Tutorial: Paco, el veterano de la ventanilla 3 (cerrada «por reorganización»),
+// le enseña el oficio con la primera persona de verdad del día. No explica los
+// botones: va diciendo qué mirar y espera a que el jugador lo haga.
+import { ARTICLES, DECREES } from '../data/decrees';
+import { DAYS } from '../data/cases';
+import { solve, variantOf, type GameState } from '../engine/state';
+import type { Applicant } from '../engine/types';
+import { esc, portraitSVG } from './paper';
 
-const KEY = 'decreto-de-manana.tutorial.v1';
+const KEY = 'decreto-de-manana.tutorial.v2';
 
-export type TutorialSignal = 'called' | 'stamped';
+/** Lo que ha hecho el jugador hasta ahora (lo va apuntando la ventanilla). */
+interface Ctx {
+  s: GameState;
+  opened: Set<string>;
+  pages: Set<string>;
+  inspected: Set<string>;
+}
 
 interface Step {
   target: string | null;
-  title: string;
-  text: string;
-  /** Si existe, el paso avanza al ocurrir esa acción (sin botón «Siguiente»). */
-  wait?: TutorialSignal;
+  text: (c: Ctx) => string;
+  /** El paso se da por hecho cuando esto se cumple (sin botón). */
+  done?: (c: Ctx) => boolean;
   button?: string;
 }
 
+const art = (id: string) => `artículo ${ARTICLES[id].num} (${ARTICLES[id].title.toLowerCase()})`;
+const list = (ids: string[]) => ids.map(art).join(' y ');
+
+/** El artículo que manda hoy: el nuevo que no es de validez ni de ingresos. */
+function keyArticle(s: GameState): string {
+  const d = DECREES[DAYS[s.day].decree];
+  return d.changed.find((id) => !['validity', 'income'].includes(ARTICLES[id].rule.kind)) ?? d.articles[d.articles.length - 1];
+}
+
+const PACO: Applicant = {
+  id: 'paco', name: 'Paco', household: '', address: '',
+  look: { skin: '#e8b896', hair: '#b8b2aa', shirt: '#5a6b5a', hairStyle: 'bald', face: 'round', age: 2, beard: 'mustache', glasses: 'square', outfit: 'cardigan', accent: '#e8e0cc', brows: 'flat', tired: true },
+};
+
 const STEPS: Step[] = [
-  { target: null, title: 'Ventanilla 4', text: 'Hoy decide quién cobra 200 € de ayuda al alquiler. Cada mañana el Gobierno cambia las reglas: hoy solo cobran los españoles. Le enseñamos lo básico en un minuto.', button: 'Empezar' },
-  { target: '.next-btn', title: 'Llamar a la cola', text: 'Pulse «Siguiente» para llamar a la primera persona de la cola del pasillo.', wait: 'called' },
-  { target: '.window', title: 'La garita', text: 'Aquí tiene a la persona. Habla (puede apagar las voces con 🗣 o la tecla V) y le pasa los papeles por la ranura.' },
-  { target: '.desk', title: 'Los papeles', text: 'Caen en la mesa: los que brillan con «ABRIR» aún no los ha mirado. Ábralos con un clic y arrástrelos para compararlos. Hoy basta con dos: identidad e ingresos.' },
-  { target: '.questions', title: 'Una sola pregunta', text: 'Puede hacer UNA pregunta por expediente. A veces trae un documento nuevo; a veces, solo una excusa.' },
-  { target: '.book', title: 'El libro de decretos', text: 'Pase páginas con las flechas o los números: un artículo por página. Pulse «Adjuntar» (o arrastre el artículo) para citarlo. La última página es la guía para cazar papeles falsos.' },
-  { target: '.verdicts', title: 'La resolución', text: 'SÍ: cite los requisitos que se cumplen. NO: al menos un motivo válido. SÍ PROVISIONAL (días con desahucios): artículo de urgencia, documento que falta y su única firma del día.' },
-  { target: '.stampbox', title: 'El sello', text: 'Se desbloquea cuando el expediente está completo. Cójalo y estámpelo en la hoja. Si alguien le deja un sobre con dinero, antes tendrá que quedárselo o devolverlo.' },
-  { target: '.printer', title: 'La impresora de Auditoría', text: 'Si se equivoca, imprime un burofax al momento. El primero del día es un aviso; los siguientes son multas que le quitan de su sueldo. Por la noche, en casa, verá si le llega para su alquiler.', button: 'A trabajar' },
+  {
+    target: null, button: 'Vale, Paco',
+    text: () => 'Hola, soy Paco. Treinta años en la ventanilla 3, hasta que la cerraron «por reorganización». Me jubilo el viernes y me han pedido que te enseñe. Con uno de verdad, que se aprende mejor. Tranquilo: mientras hablemos, el reloj no corre.',
+  },
+  {
+    target: '.next-btn',
+    text: () => 'Venga, llama al primero de la cola.',
+    done: (c) => !!c.s.current,
+  },
+  {
+    target: '.window',
+    text: () => 'Escúchale, pero no te fíes de lo que diga: aquí mandan los papeles. Te los va a pasar por la ranura. Espera a que caigan todos.',
+    done: (c) => !!c.s.current?.delivered && c.s.current.delivered.length >= c.s.current.docs.length,
+  },
+  {
+    target: '.surface',
+    text: () => 'Ahí los tienes, doblados en la mesa. Empieza siempre por la identidad: abre su DNI (o su tarjeta de residencia, si es de fuera).',
+    done: (c) => c.opened.has('dni'),
+  },
+  {
+    target: '.book',
+    text: (c) => `Ahora lo importante: el decreto de hoy. Cada mañana cambia y lo que valía ayer hoy no vale. Busca en el libro el artículo que lleva «NUEVO HOY» y que manda hoy: el ${art(keyArticle(c.s))}. Ve a su página.`,
+    done: (c) => c.pages.has(keyArticle(c.s)),
+  },
+  {
+    target: '.surface',
+    text: (c) => {
+      const rule = ARTICLES[keyArticle(c.s)].rule;
+      const what = rule.kind === 'nationality' ? 'la NACIONALIDAD de su documento (ESP es español; MAR, ECU… no)'
+        : rule.kind === 'bornIn' ? 'el LUGAR DE NACIMIENTO, en el reverso del documento'
+        : 'la fecha de alta del PADRÓN';
+      return `Compara el papel con el artículo: mira ${what}. Luego abre lo que gana (nómina o pensión) y comprueba si está por debajo del límite del artículo 2.`;
+    },
+    done: (c) => c.opened.has('nomina'),
+  },
+  {
+    target: '.surface',
+    text: () => 'Y ahora el truco que me ha salvado treinta años: la gente miente. Pulsa 🔍 (o la barra espaciadora), toca la foto del DNI y luego su cara en la ventanilla. Si no es la misma persona, es un NO por el artículo 1, y punto.',
+    done: (c) => c.inspected.has('photo+photo'),
+  },
+  {
+    target: '.resolve',
+    text: (c) => {
+      const p = solve(c.s);
+      if (!p) return 'Decide.';
+      const q = p.question ? variantOf(c.s)?.questions.find((x) => x.id === p.question) : undefined;
+      const ask = q ? `Antes, hazle una pregunta (solo tienes una): «${q.ask}». ` : '';
+      return p.verdict === 'SI'
+        ? `${ask}Todo cuadra: este es un SÍ. Pero un SÍ hay que justificarlo: adjunta desde el libro lo que cumple, el ${list(p.articles)}, y pulsa SÍ. (Pulsa 🔍 otra vez si quieres salir de la lupa.)`
+        : p.verdict === 'NO'
+          ? `${ask}Aquí algo no cuadra: es un NO. Adjunta el artículo que no cumple, el ${list(p.articles)}, y pulsa NO. Un NO sin artículo no vale.`
+          : `${ask}Este es de urgencia: SÍ PROVISIONAL con el ${list(p.articles)}, y marca que falta el padrón. Gasta tu firma del día.`;
+    },
+    done: (c) => {
+      const cur = c.s.current, p = solve(c.s);
+      return !!cur && !!p && cur.verdict === p.verdict && p.articles.every((a) => cur.attached.includes(a));
+    },
+  },
+  {
+    target: '.stampbox',
+    text: () => 'Ahora coge el sello y dale fuerte en la hoja del expediente. Lo sellado, sellado está: no hay vuelta atrás.',
+    done: (c) => !!c.s.current?.stamped,
+  },
+  {
+    target: '.printer', button: 'A trabajar',
+    text: () => 'Así todos: papeles contra decreto, y lo que no cuadre, con la lupa. Si te equivocas, esa impresora te escupe un burofax: el primero es un aviso, luego multa. Y ojo, que Jefatura te paga una prima por cada NO, y más si es de fuera. Tú verás lo que haces con eso. Hasta las 15:00 no para la cola. Yo me voy, que me jubilo.',
+  },
 ];
 
 export function tutorialDone(): boolean {
@@ -40,8 +121,13 @@ export class Tutorial {
   private i = 0;
   private layer = document.createElement('div');
   private onResize = () => this.place();
+  private ctx: Ctx;
+  private shownStep = -1;
 
-  constructor(private readonly scope: HTMLElement, private readonly onEnd: () => void) {
+  constructor(private readonly scope: HTMLElement, s: GameState, private readonly onEnd: () => void) {
+    this.ctx = { s, opened: new Set(), pages: new Set(), inspected: new Set() };
+    // si ya hay alguien en la ventanilla (tutorial repetido desde el menú), se empieza por él
+    if (s.current) this.i = 1;
     this.layer.className = 'tut';
     document.body.append(this.layer);
     this.layer.addEventListener('click', (e) => {
@@ -53,38 +139,41 @@ export class Tutorial {
     this.place();
   }
 
-  /** Avisa de una acción del jugador; avanza si el paso actual la esperaba. */
-  signal(sig: TutorialSignal): void {
-    if (STEPS[this.i]?.wait === sig) this.next();
+  /** La ventanilla avisa de lo que hace el jugador: 'opened' (tipo de papel), 'page' (artículo), 'inspect' (par comparado)… */
+  signal(kind: string, data?: string): void {
+    if (kind === 'opened' && data) this.ctx.opened.add(data);
+    if (kind === 'page' && data) this.ctx.pages.add(data);
+    if (kind === 'inspect' && data) this.ctx.inspected.add(data);
+    this.place();
   }
 
-  /** Recolocar tras cada redibujado de la ventanilla. */
+  /** Recolocar (y comprobar si el paso ya está hecho) tras cada redibujado. */
   place(): void {
-    const step = STEPS[this.i];
+    let step = STEPS[this.i];
+    while (step?.done?.(this.ctx)) { this.i++; step = STEPS[this.i]; }
     if (!step) return this.end();
     const el = step.target ? this.scope.querySelector<HTMLElement>(step.target) : null;
     const r = el?.getBoundingClientRect();
     const pad = 6;
     const spot = r ? `<div class="tut__spot" style="left:${r.left - pad}px;top:${r.top - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px"></div>` : '<div class="tut__spot tut__spot--none"></div>';
-    // bocadillo a la derecha o a la izquierda de la zona, dentro de la pantalla
-    const W = 340;
-    let left = window.innerWidth / 2 - W / 2, top = window.innerHeight / 2 - 110;
-    if (r) {
-      left = r.left + r.width / 2 < window.innerWidth / 2 ? r.right + 18 : r.left - W - 18;
-      if (left < 12 || left + W > window.innerWidth - 12) left = Math.min(window.innerWidth - W - 12, Math.max(12, r.left));
-      top = Math.min(window.innerHeight - 230, Math.max(12, r.top));
-      if (left === Math.max(12, r.left) && r.height > window.innerHeight * 0.5) top = Math.max(12, r.top + 40);
-    }
+    // Paco habla desde una esquina que no tape la zona señalada
+    const W = 380;
+    const left = !r || r.left + r.width / 2 > window.innerWidth / 2 ? 16 : window.innerWidth - W - 16;
+    const top = !r ? window.innerHeight / 2 - 120 : r.top > window.innerHeight / 2 ? 60 : window.innerHeight - 250;
+    const fresh = this.shownStep !== this.i;
+    this.shownStep = this.i;
     this.layer.innerHTML = `
-      ${step.wait ? '' : '<div class="tut__block"></div>'}
+      ${step.done ? '' : '<div class="tut__block"></div>'}
       ${spot}
-      <div class="tut__box" style="left:${left}px;top:${top}px;width:${W}px">
-        <div class="tut__step">${this.i + 1}/${STEPS.length}</div>
-        <h3>${esc(step.title)}</h3>
-        <p>${esc(step.text)}</p>
-        <div class="tut__btns">
-          <button type="button" class="tut__skip" data-tut="skip">Saltar tutorial</button>
-          ${step.wait ? '<span class="tut__wait">Hágalo ahora ↖</span>' : `<button type="button" class="tut__next" data-tut="next">${esc(step.button ?? 'Siguiente')}</button>`}
+      <div class="tut__box tut__box--paco ${fresh ? 'fresh' : ''}" style="left:${left}px;top:${top}px;width:${W}px">
+        <div class="tut__face">${portraitSVG(PACO)}</div>
+        <div class="tut__talk">
+          <div class="tut__who">Paco <small>· ventanilla 3 (q.e.p.d.)</small><span class="tut__step">${this.i + 1}/${STEPS.length}</span></div>
+          <p>${esc(step.text(this.ctx))}</p>
+          <div class="tut__btns">
+            <button type="button" class="tut__skip" data-tut="skip">Ya sé, Paco (saltar)</button>
+            ${step.done ? '<span class="tut__wait">Hazlo tú ↖</span>' : `<button type="button" class="tut__next" data-tut="next">${esc(step.button ?? 'Sigue')}</button>`}
+          </div>
         </div>
       </div>`;
   }

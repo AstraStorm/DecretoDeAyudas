@@ -87,6 +87,8 @@ export function queueFigureSVG(L: Look, seed: string): string {
     quiff: `<path d="M11 12 Q9 2 20 0 Q31 1 29 12Z" fill="${L.hair}"/>`,
     ponytail: `<path d="M11 12 Q11 3 20 3 Q29 3 29 12Z" fill="${L.hair}"/><path d="M28 8 Q36 14 31 24" stroke="${L.hair}" stroke-width="4" fill="none" stroke-linecap="round"/>`,
     short: `<path d="M11 12 Q11 3 20 3 Q29 3 29 12Z" fill="${L.hair}"/>`,
+    slick: `<path d="M11 12 Q11 2 21 2 Q29 3 29 12Z" fill="${L.hair}"/><path d="M14 6 Q20 3 27 6" stroke="rgba(255,255,255,0.5)" stroke-width="1" fill="none"/>`,
+    dreads: `<path d="M11 12 Q11 3 20 3 Q29 3 29 12Z" fill="${L.hair}"/><path d="M11 10 L9 30 M14 11 L13 32 M27 11 L28 32 M29 10 L31 29" stroke="${L.hair}" stroke-width="2.6" stroke-linecap="round"/>`,
   }[L.hairStyle];
   const extra = L.accessory === 'phone' ? '<rect x="30" y="16" width="5" height="9" rx="1" fill="#111"/><circle cx="33" cy="18" r="1" fill="#ff3b30" class="pt-rec"/>'
     : L.outfit === 'vest' ? '<path d="M11 28 L18 28 L17 52 L10 52Z M29 28 L22 28 L23 52 L30 52Z" fill="#c9e12a"/>'
@@ -284,8 +286,9 @@ export function portraitSVG(a: Applicant): string {
   const hairBack = {
     long: `<path d="M54 74 Q56 30 100 30 Q144 30 146 74 L152 156 Q138 126 136 84 L64 84 Q62 126 48 156Z" fill="${hair}"/>`,
     ponytail: `<path d="M134 54 Q172 70 160 136 Q154 104 136 86Z" fill="${hair}"/>`,
+    dreads: `<g stroke="${hair}" stroke-width="9" stroke-linecap="round" fill="none">${[62, 72, 128, 138, 66, 134].map((x, i) => `<path d="M${x} 70 Q${x + (i % 2 ? 6 : -6)} 110 ${x + (x < 100 ? -6 : 6)} ${150 + (i % 3) * 8}"/>`).join('')}</g><g stroke="rgba(0,0,0,0.25)" stroke-width="1.4">${[62, 72, 128, 138].map((x) => `<path d="M${x - 4} 96 L${x + 4} 98 M${x - 4} 116 L${x + 4} 118"/>`).join('')}</g>`,
     wrap: `<ellipse cx="100" cy="40" rx="52" ry="32" fill="${accent}"/><ellipse cx="124" cy="16" rx="18" ry="11" fill="${accent}"/>`,
-  }[hairStyle as 'long' | 'ponytail' | 'wrap'] ?? '';
+  }[hairStyle as 'long' | 'ponytail' | 'wrap' | 'dreads'] ?? '';
 
   const curls = (cs: [number, number, number][]) => `<g fill="${hair}">${cs.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g>`;
   const hairFront = {
@@ -298,6 +301,8 @@ export function portraitSVG(a: Applicant): string {
     quiff: `<path d="M58 72 Q54 40 78 28 Q100 10 134 24 Q150 34 142 72 Q136 48 108 46 Q76 48 58 72Z" fill="${hair}"/><path d="M84 26 Q106 16 128 26" stroke="rgba(255,255,255,0.25)" stroke-width="3" fill="none"/>`,
     perm: curls([[60, 56, 11], [70, 42, 11], [84, 34, 11], [100, 31, 11], [116, 34, 11], [130, 42, 11], [140, 56, 11], [56, 70, 9], [144, 70, 9]]),
     wrap: `<path d="M56 76 Q56 38 100 36 Q144 38 144 76 Q128 54 100 54 Q72 54 56 76Z" fill="${accent}"/><path d="M62 60 Q100 44 138 60 M66 50 Q100 36 134 50" stroke="rgba(255,255,255,0.45)" stroke-width="3" fill="none" stroke-dasharray="6 5"/>`,
+    slick: `<path d="M57 74 Q56 34 102 31 Q144 33 143 72 Q140 50 118 46 Q90 42 70 52 Q60 60 57 74Z" fill="${hair}"/><path d="M72 46 Q100 34 132 44 M78 52 Q102 42 128 50" stroke="rgba(255,255,255,0.45)" stroke-width="2.4" fill="none"/>`,
+    dreads: `<path d="M57 74 Q58 32 100 32 Q142 32 143 74 Q130 50 100 50 Q70 50 57 74Z" fill="${hair}"/><path d="M60 52 Q100 40 140 52" stroke="${accent}" stroke-width="5" fill="none"/>`,
   }[hairStyle];
 
   const browPath = {
@@ -320,8 +325,13 @@ export function portraitSVG(a: Applicant): string {
     ? `<g fill="rgba(255,255,255,0.14)" stroke="#2a2a2a" stroke-width="2.2"><circle cx="84" cy="92" r="10"/><circle cx="116" cy="92" r="10"/><path d="M94 91 Q100 87 106 91 M74 90 L60 86 M126 90 L140 86" fill="none"/></g>`
     : L.glasses === 'square'
       ? `<g fill="rgba(255,255,255,0.12)" stroke="#1d1d1d" stroke-width="2.6"><rect x="72" y="84" width="24" height="16" rx="3"/><rect x="104" y="84" width="24" height="16" rx="3"/><path d="M96 90 L104 90 M72 88 L60 85 M128 88 L140 85" fill="none"/></g>`
-      : '';
-  const earrings = L.earrings ? `<circle cx="57" cy="108" r="3" fill="#d4a62a"/><circle cx="143" cy="108" r="3" fill="#d4a62a"/>` : '';
+      : L.glasses === 'sun'
+        ? `<g stroke="#111" stroke-width="2.4"><path d="M70 85 L97 85 Q97 102 84 102 Q70 102 70 85Z M103 85 L130 85 Q130 102 117 102 Q103 102 103 85Z" fill="#1d1d24"/><path d="M97 88 L103 88 M70 87 L58 84 M130 87 L142 84" fill="none"/></g><path d="M74 88 L82 88" stroke="rgba(255,255,255,0.5)" stroke-width="2"/>`
+        : '';
+  const earrings = L.hoops
+    ? `<g fill="none" stroke="#d4a62a" stroke-width="2.6"><circle cx="56" cy="116" r="9"/><circle cx="144" cy="116" r="9"/></g>`
+    : L.earrings ? `<circle cx="57" cy="108" r="3" fill="#d4a62a"/><circle cx="143" cy="108" r="3" fill="#d4a62a"/>` : '';
+  const burn = L.sunburn ? `<ellipse cx="100" cy="102" rx="8" ry="6" fill="rgba(230,60,50,0.4)"/><circle cx="74" cy="104" r="10" fill="rgba(230,60,50,0.3)"/><circle cx="126" cy="104" r="10" fill="rgba(230,60,50,0.3)"/><path d="M80 62 Q100 58 120 62" stroke="rgba(230,60,50,0.35)" stroke-width="6" fill="none"/>` : '';
 
   const outfit = {
     tee: `<path d="M84 146 Q100 160 116 146" stroke="rgba(0,0,0,0.22)" stroke-width="4" fill="none"/>`,
@@ -332,11 +342,16 @@ export function portraitSVG(a: Applicant): string {
     apron: `<path d="M78 160 L122 160 L128 200 L72 200Z" fill="#f3f1ea" stroke="rgba(0,0,0,0.12)"/><path d="M80 160 L88 145 M120 160 L112 145" stroke="#f3f1ea" stroke-width="4"/>`,
     cardigan: `<path d="M88 145 L100 200 L112 145Z" fill="${L.accent ?? '#ebe4d2'}"/><path d="M88 145 L98 200 M112 145 L102 200" stroke="rgba(0,0,0,0.25)" stroke-width="2"/><circle cx="94" cy="170" r="2" fill="rgba(0,0,0,0.35)"/><circle cx="95.5" cy="184" r="2" fill="rgba(0,0,0,0.35)"/>`,
     scrubs: `<path d="M86 146 L100 168 L114 146" stroke="rgba(0,0,0,0.25)" stroke-width="3" fill="none"/><rect x="118" y="172" width="18" height="14" rx="2" fill="rgba(0,0,0,0.1)"/><path d="M124 168 L124 176" stroke="#2a5aa8" stroke-width="2"/>`,
+    polo: `<path d="M84 143 L100 156 L92 164 L78 150Z M116 143 L100 156 L108 164 L122 150Z" fill="${shirt}" stroke="rgba(0,0,0,0.25)"/><path d="M100 156 L100 178" stroke="rgba(0,0,0,0.25)" stroke-width="2"/><circle cx="100" cy="166" r="1.6" fill="#eee"/><circle cx="100" cy="173" r="1.6" fill="#eee"/><path d="M122 168 q4 -4 8 0 q-4 4 -8 0" fill="${accent}"/>`,
+    chandal: `<path d="M38 200 Q40 158 82 147 M162 200 Q160 158 118 147" stroke="#f4f4f4" stroke-width="5" fill="none"/><path d="M44 200 Q46 162 84 151 M156 200 Q154 162 116 151" stroke="#f4f4f4" stroke-width="3" fill="none"/><path d="M100 150 L100 200" stroke="#ddd" stroke-width="3"/><path d="M90 146 Q100 154 110 146" stroke="rgba(0,0,0,0.3)" stroke-width="4" fill="none"/>`,
+    pijo: `<path d="M86 143 L100 158 L90 164 L80 150Z M114 143 L100 158 L110 164 L120 150Z" fill="#f4f6fb"/><path d="M34 168 Q100 132 166 168 Q160 182 140 174 Q100 160 60 174 Q40 182 34 168Z" fill="${accent}"/><path d="M92 168 Q86 186 94 196 M108 168 Q114 186 106 196" stroke="${accent}" stroke-width="9" fill="none" stroke-linecap="round"/>`,
+    patches: `<path d="M68 152 Q100 126 132 152 Q100 166 68 152Z" fill="rgba(0,0,0,0.25)"/><rect x="48" y="170" width="18" height="14" fill="#c9a227" transform="rotate(-8 57 177)"/><circle cx="140" cy="178" r="9" fill="#2f6b3a"/><path d="M134 178 L146 178 M140 172 L140 184" stroke="#e0352a" stroke-width="2"/><rect x="104" y="184" width="16" height="12" fill="#7a3b6e" transform="rotate(6 112 190)"/><path d="M93 160 L91 184 M107 160 L109 184" stroke="#eee" stroke-width="2.5" stroke-linecap="round"/>`,
   }[L.outfit ?? 'tee'];
 
   const pearls = L.accessory === 'pearls'
     ? `<g fill="#f7f3ea" stroke="rgba(0,0,0,0.15)" stroke-width="0.6">${Array.from({ length: 9 }, (_, i) => `<circle cx="${(84 + i * 4).toFixed(1)}" cy="${(146 + Math.sin((Math.PI * i) / 8) * 9).toFixed(1)}" r="2.4"/>`).join('')}</g>`
     : '';
+  const chain = L.accessory === 'chain' ? `<path d="M84 146 Q100 172 116 146" stroke="#e0b030" stroke-width="3" fill="none" stroke-dasharray="3 1.5"/><circle cx="100" cy="164" r="5" fill="#e0b030" stroke="#a07a10"/><path d="M100 160 L100 168 M96 164 L104 164" stroke="#a07a10" stroke-width="1.4"/>` : '';
   const pin = L.accessory === 'pin' ? `<rect x="122" y="164" width="12" height="9" fill="#b3261e"/><rect x="122" y="166.5" width="12" height="4" fill="#f1bf00"/>` : '';
   const phones = L.accessory === 'headphones' ? `<path d="M74 152 Q100 172 126 152" stroke="#222" stroke-width="5" fill="none"/><ellipse cx="74" cy="152" rx="7" ry="9" fill="#333"/><ellipse cx="126" cy="152" rx="7" ry="9" fill="#333"/>` : '';
   const phone = L.accessory === 'phone'
@@ -351,7 +366,7 @@ export function portraitSVG(a: Applicant): string {
       <path d="M26 200 Q30 160 58 150 L54 200Z M174 200 Q170 160 142 150 L146 200Z" fill="rgba(0,0,0,0.12)"/>
       <rect x="88" y="120" width="24" height="30" fill="${skin}"/>
       <rect x="88" y="120" width="24" height="12" fill="rgba(0,0,0,0.16)"/>
-      ${outfit}${pearls}${pin}${phones}
+      ${outfit}${pearls}${pin}${phones}${chain}
       <g class="pt-head">
         ${hairBack}
         <path d="M58 92 Q49 91 52 101 Q55 109 61 106 M142 92 Q151 91 148 101 Q145 109 139 106" fill="${skin}"/>
@@ -359,7 +374,7 @@ export function portraitSVG(a: Applicant): string {
         <ellipse cx="100" cy="88" rx="${rx}" ry="${ry}" fill="${skin}"/>
         <path d="M${100 + rx - 6} ${88 - ry * 0.5} Q${100 + rx + 2} 88 ${100 + rx - 8} ${88 + ry * 0.6}" stroke="rgba(0,0,0,0.07)" stroke-width="8" fill="none" stroke-linecap="round"/>
         <circle cx="76" cy="106" r="8" fill="rgba(220,80,80,0.13)"/><circle cx="124" cy="106" r="8" fill="rgba(220,80,80,0.13)"/>
-        ${wrinkles}${bags}
+        ${wrinkles}${bags}${burn}
         ${hairFront}${cap}
         <g class="pt-brows" fill="none" stroke="${browC}" stroke-width="3.6" stroke-linecap="round"><path class="pt-brow-l" d="${browPath[0]}"/><path class="pt-brow-r" d="${browPath[1]}"/></g>
         <g class="pt-eyes">

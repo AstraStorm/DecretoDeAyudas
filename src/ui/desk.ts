@@ -3,7 +3,7 @@
 import { APPLICANTS, DAYS, DOCS } from '../data/cases';
 import { ARTICLES, DECREES, DECREE_ORDER } from '../data/decrees';
 import {
-  appointmentById, ask, bribeOf, callNext, dayAppointments, evaluationContext, finesOfDay, isEndless, setBribe, setMissingDoc, setVerdict,
+  appointmentById, ask, bribeOf, callNext, clockLabel, dayAppointments, evaluationContext, finesOfDay, isEndless, setBribe, setMissingDoc, setVerdict, tick, timeUp,
   signatureFree, stamp, stampProblems, toggleArticle, variantOf, save, type GameState,
 } from '../engine/state';
 import { artLabel } from '../engine/rules';
@@ -11,6 +11,7 @@ import { MISSING_DOC_TYPES, type Verdict } from '../engine/types';
 import { closedHTML, DOC_ICON, esc, giftSVG, lookKey, paperHTML, portraitSVG, queueFigureSVG, rich } from './paper';
 import type { Look } from '../engine/types';
 import { voices } from './voice';
+import { chatterLine, FIGHTS } from '../data/chatter';
 import { inkBurst, shake, typewrite } from './juice';
 import { reducedMotion, sfx, voicePitch } from './sfx';
 import { Tutorial, tutorialDone } from './tutorial';
@@ -114,6 +115,14 @@ export class DeskView {
       for (const id of [...s.current.docs, ...DAYS[s.day].deskDocs]) this.seenDocs.add(`${s.current.appointment}:${id}`);
       for (const [id, p] of Object.entries(s.current.open)) if (!p.folded) this.read.add(`${s.current.appointment}:${id}`);
     }
+    const clock = window.setInterval(() => {
+      if (!this.root.isConnected) return clearInterval(clock);
+      if (this.s.phase !== 'desk' || this.tutorial || document.querySelector('.overlay')) return;
+      const closed = tick(this.s, 1);
+      this.paintClock();
+      if ((this.s.clock ?? 0) % 10 === 0) save(this.s);
+      if (closed) this.closingTime();
+    }, 1000);
     root.addEventListener('click', (e) => this.onClick(e));
     root.addEventListener('change', (e) => this.onChange(e));
     root.addEventListener('dragstart', (e) => this.onDragStart(e));
@@ -134,7 +143,7 @@ export class DeskView {
   /** Arranca el tutorial (la primera vez, o desde el menú). */
   startTutorial(force = false): void {
     if (this.tutorial || (!force && tutorialDone())) return;
-    this.tutorial = new Tutorial(this.root, () => (this.tutorial = null));
+    this.tutorial = new Tutorial(this.root, this.s, () => (this.tutorial = null));
   }
 
   // ------------------------------------------------------------ render
@@ -142,7 +151,6 @@ export class DeskView {
   render(): void {
     const s = this.s;
     const day = DAYS[s.day];
-    const list = dayAppointments(s.day);
     const cur = s.current;
     const a = cur ? appointmentById(cur.appointment) : null;
     const v = variantOf(s);
@@ -166,7 +174,8 @@ export class DeskView {
         <div class="tb-item">${isEndless(s) ? '<b class="tb-endless">∞</b> ' : ''}Día ${s.day} · ${esc(day.dateLabel)}</div>
         <div class="tb-item">Vigente: <b>${esc(DECREES[day.decree].id.replace('D', 'Decreto '))}</b></div>
         <div class="tb-item ${signatureFree(s) ? '' : 'used'}" title="Una firma personal al día para los provisionales">✒ Firma personal: <b>${signatureFree(s) ? 'disponible' : 'gastada'}</b></div>
-        <div class="tb-item">Cola: ${Math.min(turn, list.length)}/${list.length}</div>
+        <div class="tb-item tb-clock ${timeUp(s) ? 'closed' : (s.clock ?? 0) > 300 ? 'late' : ''}" title="La ventanilla cierra a las 15:00">🕘 <b data-clock>${clockLabel(s)}</b>${timeUp(s) ? ' · CERRADO' : ''}</div>
+        <div class="tb-item">Atendidos: <b>${s.records.filter((r) => r.day === s.day).length}</b></div>
         <button class="tb-btn" data-act="voices" type="button" title="Voces (V)" ${voices.available() ? '' : 'disabled'}>${voices.isOn() ? '🗣' : '🤐'}</button>
         <button class="tb-btn" data-act="mute" type="button" title="Sonido (M)">${sfx.isMuted() ? '🔇' : '🔊'}</button>
         <button class="tb-btn" data-act="menu" type="button">Menú</button>
@@ -200,7 +209,8 @@ export class DeskView {
           <div class="questions">
             ${v && cur ? v.questions.map((q) => `<button type="button" class="q-btn ${cur.asked === q.id ? 'asked' : ''}" data-act="ask" data-id="${q.id}" ${cur.asked || cur.stamped ? 'disabled' : ''}>¿? ${esc(q.ask)}</button>`).join('') + `<small class="q-note">${cur.asked ? 'Ya ha hecho su pregunta.' : 'Solo una pregunta por expediente.'}</small>` : ''}
           </div>
-          <button type="button" class="next-btn ${cur?.stamped ? 'pulse' : ''}" data-act="next" ${canNext ? '' : 'disabled'}>${s.queue + 1 >= list.length && cur?.stamped ? 'Cerrar ventanilla ▶' : 'Siguiente ▶'}</button>
+          <button type="button" class="next-btn ${cur?.stamped ? 'pulse' : ''}" data-act="next" ${canNext ? '' : 'disabled'}>${timeUp(s) ? 'Cerrar ventanilla ▶' : 'Siguiente ▶'}</button>
+          ${timeUp(s) && !cur?.stamped && cur ? '<div class="closing-note">Son las 15:00: termine con esta persona y cierre.</div>' : ''}
         </section>
 
         <section class="desk" aria-label="Mesa">
@@ -355,7 +365,7 @@ export class DeskView {
     const list = dayAppointments(s.day);
     const startedToday = !!s.current || s.records.some((r) => r.day === s.day);
     const ahead = list.slice(startedToday ? s.queue + 1 : 0);
-    const extras = Math.max(2, 6 - Math.min(s.day, 4)); // la cola «baja»: el plan funciona
+    const extras = timeUp(s) ? 0 : Math.max(3, 10 - Math.min(ahead.length, 6)); // hasta el cierre, siempre hay gente
     const people: { look: Look; seed: string; name?: string }[] = ahead.map((a) => ({ look: APPLICANTS[a.applicant].look, seed: a.id, name: APPLICANTS[a.applicant].name }));
     const SK = ['#f0c7a6', '#c99a73', '#8a5a3c', '#e3b796', '#6b4430', '#d9a982'];
     const SH = ['#5a6b7a', '#7a4a4a', '#3c5a3c', '#8a7a5a', '#4a4a6a', '#9a6a3a'];
@@ -372,8 +382,82 @@ export class DeskView {
       <div class="queue__clock" aria-hidden="true"><i></i><b></b></div>
       ${leaving}
       ${people.map((p, i) => `<div class="qfig ${entering ? 'step' : ''}" style="--x:${i + 1};--d:${(i * 0.06).toFixed(2)}s;--bob:${(2.4 + (i % 3) * 0.5).toFixed(1)}s" ${p.name ? `title="${esc(p.name)}"` : ''}>${queueFigureSVG(p.look, p.seed)}</div>`).join('')}
-      <div class="queue__count">${ahead.length} con cita · ${extras} sin cita</div>
+      <div class="queue__count">${timeUp(s) ? 'Cerrado al público' : `Esperando: ${ahead.length + extras}+`}</div>
     </section>`;
+  }
+
+  private nextFight = Date.now() + 35000 + Math.random() * 30000;
+
+  private bubble(f: HTMLElement, text: string, ms: number): void {
+    const b = document.createElement('div');
+    b.className = 'qbubble';
+    b.textContent = text;
+    f.append(b);
+    sfx.blip(150 + Math.random() * 120);
+    setTimeout(() => b.remove(), ms);
+  }
+
+  /** Bronca en la cola: insultos, golpes y Seguridad que se los lleva. La ventanilla pierde 10 minutos. */
+  private startFight(): boolean {
+    const extras = [...this.root.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in):not([title])')];
+    if (extras.length < 2 || reducedMotion()) return false;
+    const i = Math.floor(Math.random() * (extras.length - 1));
+    const [a, b] = [extras[i], extras[i + 1]];
+    const [l1, l2, l3] = FIGHTS[Math.floor(Math.random() * FIGHTS.length)];
+    const alive = () => a.isConnected && b.isConnected;
+    this.bubble(a, l1, 2300);
+    setTimeout(() => alive() && this.bubble(b, l2, 2300), 2300);
+    setTimeout(() => alive() && this.bubble(a, l3, 1800), 4600);
+    setTimeout(() => {
+      if (!alive()) return;
+      a.classList.add('fighting'); b.classList.add('fighting', 'fighting--r');
+      const cloud = document.createElement('div');
+      cloud.className = 'qfight';
+      cloud.style.left = `${(a.offsetLeft + b.offsetLeft) / 2 - 20}px`;
+      cloud.innerHTML = '<span>💥</span><i>★</i><i>✦</i><i>★</i>';
+      a.parentElement!.append(cloud);
+      sfx.brawl();
+      // entra Seguridad por la puerta
+      const guard = document.createElement('div');
+      guard.className = 'qfig qguard';
+      guard.style.setProperty('--x', '0');
+      guard.innerHTML = queueFigureSVG({ skin: '#e3b796', hair: '#111', shirt: '#1d2a44', hairStyle: 'short', outfit: 'tee' }, 'guard') + '<b class="qguard__tag">SEGURIDAD</b>';
+      a.parentElement!.append(guard);
+      requestAnimationFrame(() => { guard.style.left = `${a.offsetLeft - 30}px`; });
+      setTimeout(() => {
+        cloud.remove();
+        for (const f of [a, b, guard]) { f.classList.remove('fighting'); f.classList.add('escorted'); }
+        sfx.steps(4, 0.12);
+        const cur = this.s.current;
+        const line = '🚨 Pelea en la cola. Seguridad se lleva a dos personas. La ventanilla pierde 10 minutos.';
+        if (cur) { cur.log.push({ who: 'sys', text: line }); this.shownLines = cur.log.length; this.root.querySelector('.dialog')?.insertAdjacentHTML('beforeend', `<p class="say say--sys say--alert">${esc(line)}</p>`); }
+        if (tick(this.s, 10)) this.closingTime();
+        this.paintClock();
+        save(this.s);
+        setTimeout(() => { a.remove(); b.remove(); guard.remove(); }, 1600);
+      }, 3800);
+    }, 6200);
+    return true;
+  }
+
+  private paintClock(): void {
+    const el = this.root.querySelector<HTMLElement>('[data-clock]');
+    if (el) el.textContent = clockLabel(this.s);
+    const box = el?.closest('.tb-clock');
+    box?.classList.toggle('late', (this.s.clock ?? 0) > 300 && !timeUp(this.s));
+    box?.classList.toggle('closed', timeUp(this.s));
+  }
+
+  /** Las 15:00: se cierra la cola; se termina con quien esté en la ventanilla. */
+  private closingTime(): void {
+    sfx.ding();
+    setTimeout(() => sfx.ding(), 500);
+    const banner = document.createElement('div');
+    banner.className = 'closing-banner';
+    banner.textContent = 'SON LAS 15:00 · SE CIERRA LA VENTANILLA';
+    document.body.append(banner);
+    setTimeout(() => banner.remove(), 3500);
+    if (!this.holding) this.render();
   }
 
   /** De vez en cuando alguien de la cola suelta un comentario. */
@@ -385,17 +469,13 @@ export class DeskView {
         if (!this.root.isConnected) return;
         const figs = [...this.root.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in)')];
         const lines = DAYS[this.s.day].chatter;
-        if (figs.length && !this.root.querySelector('.qbubble')) {
-          const f = figs[Math.floor(Math.random() * figs.length)];
-          const b = document.createElement('div');
-          b.className = 'qbubble';
-          b.textContent = lines[Math.floor(Math.random() * lines.length)];
-          f.append(b);
-          sfx.blip(150 + Math.random() * 120);
-          setTimeout(() => b.remove(), 4800);
+        const free = !this.root.querySelector('.qbubble') && !this.root.querySelector('.qfig.fighting');
+        if (figs.length && free) {
+          if (Date.now() > this.nextFight && this.startFight()) this.nextFight = Date.now() + 50000 + Math.random() * 50000;
+          else this.bubble(figs[Math.floor(Math.random() * figs.length)], chatterLine(Math.random, lines), 4800);
         }
         tick();
-      }, 5000 + Math.random() * 5000);
+      }, 3500 + Math.random() * 4000);
     };
     tick();
   }
@@ -718,6 +798,7 @@ export class DeskView {
         if (to < 0 || to >= n || to === this.bookPage) return;
         this.flipDir = to > this.bookPage ? 'next' : 'prev';
         this.bookPage = to;
+        setTimeout(() => this.tutorial?.signal('page', this.bookPages(this.bookTab)[to]), 0);
         this.flipBook = true;
         sfx.flip();
         break;
@@ -776,6 +857,7 @@ export class DeskView {
     a.classList.remove('fld--sel');
     this.picked = null;
     const pair = [ka, k].sort().join('+');
+    setTimeout(() => this.tutorial?.signal('inspect', pair), 0);
     const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-zñ0-9 ]/g, ' ').split(/\s+/).filter(Boolean).sort().join(' ');
     const dmy = (iso: string) => iso.split('-').reverse().join('/');
     let msg: string, bad = false;
@@ -900,6 +982,7 @@ export class DeskView {
     if (!cur) return;
     const cur0 = cur.open[id];
     this.read.add(`${cur.appointment}:${id}`);
+    if (DOCS[id]) setTimeout(() => this.tutorial?.signal('opened', DOCS[id].type), 0);
     if (cur0?.folded) { cur0.folded = false; cur0.z = this.topZ() + 1; this.fit(cur0); this.justOpened = id; }
     else if (cur0) { if (cur.docs.includes(id)) cur0.folded = true; else delete cur.open[id]; }
     else {
@@ -964,6 +1047,7 @@ export class DeskView {
         p.folded = false;
         this.read.add(`${this.s.current!.appointment}:${id}`);
         sfx.paper();
+        setTimeout(() => this.tutorial?.signal('opened', DOCS[id].type), 0);
         this.fit(p);
         this.justOpened = id;
         el.removeEventListener('pointermove', move);

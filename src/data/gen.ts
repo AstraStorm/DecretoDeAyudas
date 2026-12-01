@@ -7,6 +7,8 @@ import { ADDRESSES, APPLICANTS, APPOINTMENTS, CAMPAIGN_DAYS, DAYS, DOCS, EXTRA_P
 import { ARTICLES, DECREES, DECREE_ORDER } from './decrees';
 import { bp, envelope, eviction, familyBook, idCard, MUNICIPIO, NAT_CODE, padron, payslip } from './docs';
 
+NAT_CODE['Reino Unido'] = 'GBR';
+
 // ------------------------------------------------------------------ azar con semilla
 
 type Rng = () => number;
@@ -68,6 +70,7 @@ const ORIGINS: Origin[] = [
       'Llamé por un piso. Al decir mi apellido estaba alquilado. Mi prima llamó diciendo que se apellidaba García: estaba libre.',
       'Somos de aquí desde hace cinco siglos. Me siguen preguntando de dónde vengo.',
       'En el colegio sentaron a mi hija al fondo «porque estos niños faltan mucho». No ha faltado ni un día.',
+      '«Gitano tenías que ser», dijo el guardia del súper. Yo solo estaba pagando. Con tarjeta, para más señas.',
     ],
   },
   {
@@ -79,6 +82,7 @@ const ORIGINS: Origin[] = [
       'El casero me dijo por teléfono que sí. Al verme, que el piso «ya estaba alquilado». Lo volvieron a anunciar esa tarde.',
       'Me han parado tres veces este mes para pedirme papeles. A mi compañero Javier, ninguna. Javier tiene antecedentes.',
       'En el trabajo me llaman «el moro». Tengo nombre. Lo pone en la nómina, aquí, mire.',
+      'Un señor en la cola me ha dicho «moro de mierda, a tu país». Mi país es este desde hace catorce años. El suyo también, supongo.',
     ],
   },
   {
@@ -89,6 +93,7 @@ const ORIGINS: Origin[] = [
       'Cuando digo que soy rumana, me agarran el bolso. Soy contable. Les cuadro las cuentas a los del bolso.',
       'En el bar me preguntan si sé de cobre. Sé de Excel.',
       'Mi hijo dice que en el colegio le preguntan si duerme en una caravana. Dormimos en un tercero sin ascensor.',
+      'En el mercado me llaman «rumana ladrona». Les vendo la fruta más barata que nadie. Ladrona, como mucho, de mí misma.',
     ],
   },
   {
@@ -99,6 +104,7 @@ const ORIGINS: Origin[] = [
       'Cuido a una señora de noventa años. Su hijo me dice que «aquí no estamos en la selva». Ella me llama «hija».',
       'Me tratan de usted hasta que oyen mi acento. Luego de tú, y luego de «oye».',
       'Me dicen que hablo muy bien el español. Es mi idioma. Lo hablaban ustedes antes que yo, pero lo hablaban peor.',
+      'En el parque una señora me gritó «panchita, vuelve a tu país». Su padre está en mi cuidado los domingos. A él le gusta mi país.',
     ],
   },
   {
@@ -108,6 +114,7 @@ const ORIGINS: Origin[] = [
     prejudice: [
       'Cuando digo que soy de Medellín, hacen el chiste. Siempre el mismo. Soy enfermera.',
       'En la entrevista me preguntaron si «era de las que vienen a buscar marido». Vine a buscar trabajo. Encontré los dos, el marido era peor.',
+      '«Sudaca», me dicen cuando aparco mejor que ellos. O sea, a menudo.',
     ],
   },
   {
@@ -118,6 +125,7 @@ const ORIGINS: Origin[] = [
       'En la tienda el guardia me sigue por los pasillos. Hoy le he pedido que me ayude a llevar la compra.',
       'Me preguntan si vine en patera. Vine en avión, con beca. Ahora friego platos con un máster.',
       'Me tocan el pelo sin preguntar. Luego me preguntan de dónde soy. En ese orden.',
+      'Un chaval me llamó «negro de mierda» en el autobús. Luego me pidió que le dejara pasar. Le dejé: yo sí tengo educación.',
     ],
   },
   {
@@ -126,6 +134,7 @@ const ORIGINS: Origin[] = [
     prejudice: [
       'Me preguntan si el bazar es mío. Soy enfermera en urgencias. A lo mejor le cosí a usted la ceja.',
       'A mi hijo le llaman «el chino» en el colegio. Nació en Valdemora. Es más de aquí que el alcalde.',
+      '«Chino capuchino», me cantan los niños. Los padres se ríen. Yo les hago la declaración de la renta en la gestoría.',
     ],
   },
   {
@@ -148,13 +157,28 @@ const ORIGINS: Origin[] = [
     m: ['Chinedu', 'Emeka', 'Tunde', 'Ifeanyi'], f: ['Blessing', 'Chioma', 'Ngozi', 'Funmi'], surnames: ['Okafor', 'Adeyemi', 'Okonkwo', 'Eze', 'Balogun'], skins: ['#5a3826', '#4a2e20', '#6b4430'], hairs: DARK_HAIR, wrap: 0.4,
     prejudice: ['En la entrevista me preguntaron si sabía inglés «de verdad» o «de allí». Hablo cuatro idiomas. El entrevistador, uno y medio.'],
   },
+  {
+    key: 'guiri', country: 'Reino Unido', weight: 3, places: ['Manchester', 'Liverpool', 'Birmingham', 'Leeds', 'Newcastle'],
+    m: ['Nigel', 'Barry', 'Keith', 'Derek', 'Graham'], f: ['Sharon', 'Linda', 'Brenda', 'Maureen', 'Tracey'], surnames: ['Smith', 'Jones', 'Taylor', 'Wilkinson', 'Hughes', 'Clarke'],
+    skins: ['#f6d2c0', '#f3c9b4'], hairs: ['#e8e2d0', '#c8a15a', '#d9cfb8'], prejudice: [],
+  },
 ];
 
 /** Españoles que sueltan lo suyo mientras esperan. */
 const BIGOT = [
+  '¡A los moros les dan pisos y a mí me dan número! — Y enseña su número, como prueba.',
+  'Esto antes era España. Ahora entras al súper y está lleno de moros y panchitos. — Usted entra al súper a las once, cuando los demás están trabajando.',
+  'Los sudacas vienen a quitarnos el trabajo. — ¿Qué trabajo? — Pues el que sea.',
+  'Los gitanos no trabajan. — Mi suegro lleva cuarenta años en el mercadillo. — Eso no es trabajar, es vender.',
+  'Los chinos lo cobran todo en negro. — ¿Y su reforma de la cocina cómo la pagó? — Eso es distinto.',
+  'Menos ayudas para moros y más para los de aquí. — ¿Y si el moro es de aquí? — Pues moro igual.',
+  'Los menas, los menas… ¿Usted ha visto alguno? — En la tele. — Ya.',
+  'Yo con los negros no tengo nada, ¿eh? Mientras estén en su sitio. — ¿Y cuál es su sitio? — Pues… la obra.',
+  'Sánchez les regala los pisos a los moros y Feijóo no dice ni mu. Y los de Vox, mucho hablar y luego cobran como todos.',
+  'El PSOE trae a los de fuera, el PP los contrata en negro y Vox les echa la culpa. Y yo, en la cola.',
   'Yo vengo porque los de fuera lo acaparan todo. ¿Que hoy no? Pues algo acapararán.',
   'No soy racista, pero en mi portal ya no se oye hablar en cristiano. Bueno, en mi portal no se oye nada: vivo solo.',
-  'Mírele bien los papeles a los de detrás, que esos se los prestan entre ellos.',
+  'Mírele bien los papeles a los de detrás, que esos moros se los prestan entre ellos.',
   'Antes aquí éramos todos de aquí. Bueno, mi abuelo era de Jaén, pero eso es distinto.',
   'A los de fuera les dan pisos. A mí me dan número. — Y enseña su número, como prueba.',
   'Esto es como en la tele: unos trabajan y otros cobran. Yo soy de los que cobran, pero porque me toca.',
@@ -180,6 +204,119 @@ const JOBS: Job[] = [
   { text: 'Soy auxiliar de enfermería', company: 'Residencia San Roque', role: 'Auxiliar', min: 800, max: 1150, outfit: 'scrubs' },
   { text: 'Soy teleoperador', company: 'Call center Atiéndete S.A.', role: 'Teleoperador/a', min: 650, max: 950, outfit: 'hoodie' },
   { text: 'Estoy jubilado', company: 'Jubilación · Seguridad Social', role: '', min: 480, max: 1100, outfit: 'cardigan', old: true, pension: true },
+];
+
+/** Estereotipos de toda la vida: aspecto, frases y reacción al sello. */
+interface Archetype {
+  key: string;
+  origins: string[];
+  /** Probabilidad de que alguien de esas procedencias salga así. */
+  chance: number;
+  sex?: 'M' | 'F';
+  look: (sex: 'M' | 'F', r: Rng) => Partial<Look>;
+  job?: Job;
+  intro: string[];
+  si: string[];
+  no: string[];
+}
+
+const ARCHETYPES: Archetype[] = [
+  {
+    key: 'facha', origins: ['local', 'spain'], chance: 0.14, sex: 'M',
+    look: (_, r) => ({ hairStyle: 'slick', hair: pick(r, ['#2b2018', '#5a4a3a', '#16110e']), outfit: 'polo', shirt: pick(r, ['#1f3a5a', '#2c4a3a', '#6a1a1a']), accent: '#f1bf00', accessory: 'pin', brows: 'smug', glasses: chance(r, 0.4) ? 'sun' : undefined, beard: chance(r, 0.4) ? 'mustache' : undefined }),
+    intro: [
+      '¡Arriba España! Vengo por lo mío, que soy español de los de verdad, no como esos putos moros que vienen a por la paguita.',
+      'Me cago en la puta, en mi barrio ya hay más kebabs que bares. Bueno, bares también hay. Pero menos.',
+      'Esto con Franco no pasaba. Bueno, pasaba, pero no salía en la tele.',
+      'Que me den la ayuda y que se la quiten a los menas, joder, que es de sentido común.',
+      'Yo voto a quien hay que votar. ¿Sabe usted a quién? Pues eso. Y la ayuda, para los de aquí.',
+      'En el bar decimos que esto es una dictadura progre. Luego pedimos otra caña con el dinero del paro.',
+      'El puto Sánchez y sus socios nos han vendido. Y los del PP, unos cobardes, que no se atreven a echar a nadie. Solo Vox dice las cosas claras, coño.',
+      'Los de Sumar y Podemos, todos perroflautas comunistas viviendo de la teta del Estado. Como yo, pero yo con razón.',
+    ],
+    si: ['¡Viva España! Y viva usted, que es de los nuestros.', 'Así me gusta, primero los de casa. Y los de fuera, a su puta casa.'],
+    no: ['¡Esto es una puta dictadura progre! … ¿Cómo que lo firma el alcalde que voté yo?', 'Me cago en la madre que parió al decreto. Esto lo arreglamos en las urnas. O en el bar.'],
+  },
+  {
+    key: 'perroflauta', origins: ['local', 'spain'], chance: 0.12,
+    look: (sex, r) => ({ hairStyle: 'dreads', hair: pick(r, ['#5a4a3a', '#8b5a2b', '#2b2018']), outfit: 'patches', shirt: pick(r, ['#4a5a3a', '#6a4a6a', '#5a5040']), accent: pick(r, ['#d8a21f', '#2f6b3a', '#b3261e']), beard: sex === 'M' ? 'stubble' : undefined, earrings: true, brows: 'flat', age: 0 }),
+    job: { text: 'Trabajo en un bar vegano cooperativo', company: 'Cooperativa La Raíz Libre', role: 'Socia trabajadora', min: 380, max: 640, outfit: 'patches' },
+    intro: [
+      'Hola, compa. Vengo con Kropotkin, mi perro, que es de la asamblea. Se ha quedado fuera porque no le dejan entrar. Fascistas.',
+      'El sistema es una puta mierda opresora, pero la ayuda la quiero igual, ¿eh? Que hay que vivir.',
+      'Cobro 400 € y una kombucha al día. La kombucha no la declaro, que es en especie.',
+      'Antes okupaba, pero me desokuparon. ¿Hay ayuda para reokupar?',
+      'Esto es violencia institucional, tía. Bueno, tío. Bueno, persona funcionaria.',
+      'Me han dicho «perroflauta» en la cola. Ni perro, ni flauta: djembé. Un respeto.',
+      'Los fachas de Vox y los peperos son lo mismo con distinta gomina. Y el PSOE, la socialdemocracia de mierda que les abre la puerta.',
+      'Yo no voto, que votar es legitimar el sistema. Pero si votara, nada de Sumar, que se han vendido. Bueno, a lo mejor Podemos. O no.',
+    ],
+    si: ['Gracias, compañere. Esto va directo a la caja de resistencia. Y al alquiler, vale.', 'Mira, por una vez el Estado sirve para algo. No se lo digas a la asamblea.'],
+    no: ['Pues nada, otra vez el Estado opresor. ¿Me dejas el boli? Es para una pancarta.', 'Joder, ni con el padrón en regla. Esto lo llevamos al 15-M. Bueno, a lo que quede del 15-M.'],
+  },
+  {
+    key: 'gitano', origins: ['gitano'], chance: 0.8,
+    look: (sex, r) => (sex === 'M'
+      ? { hairStyle: pick(r, ['slick', 'curly'] as const), hair: '#111', outfit: 'collar', shirt: pick(r, ['#7a1a2a', '#1d1d1d', '#e8e0cc']), accessory: 'chain', beard: chance(r, 0.5) ? 'mustache' : undefined }
+      : { hairStyle: pick(r, ['long', 'bun'] as const), hair: '#111', outfit: 'cardigan', shirt: pick(r, ['#1d1d1d', '#7a1a2a']), accent: '#e0352a', hoops: true, accessory: 'chain' }),
+    job: { text: 'Tengo un puesto en el mercadillo de los jueves', company: 'Venta ambulante (licencia municipal)', role: 'Vendedor/a ambulante', min: 420, max: 980, outfit: 'collar' },
+    intro: [
+      'Buenos días, primo. Vengo por lo mío, que mi prima la de Jerez dice que aquí lo dan. ¡Por mis muertos que gano lo que pone ahí!',
+      'Vendo bragas en el mercadillo, tres por cinco euros. Si quiere le traigo unas, de regalo, ¿eh?, que no es soborno.',
+      'En mi boda había quinientos invitados y ninguno del Ayuntamiento. Ahora vengo yo, a ver si me invitan ustedes.',
+      'Me mira usted como el guardia del súper, mi arma. Tranquilo, que los papeles los traigo todos. Por mis muertos.',
+      'El tío Manolo dice que en esta ventanilla la gente es legal. El tío Manolo dice muchas cosas.',
+      'En la cola un payo me ha dicho «gitano de mierda». Le he dicho que de mierda será su peinado. Lleva diez minutos tocándoselo.',
+      'Los políticos solo vienen al barrio en elecciones, primo. El del PP me dio un mechero y el del PSOE una gorra. Ninguno me dio un piso.',
+    ],
+    si: ['¡Olé! Que Dios se lo pague, que el Ayuntamiento ya me paga a mí.', 'Ay, qué arte tiene usted sellando. Le invito a la próxima boda, que es en mayo.'],
+    no: ['Ay, mi madre. Pues nada, a vender más bragas. ¿Usted quiere unas? Tres por cinco.', '¿Por mis muertos que no? Pues por los suyos también, hombre.'],
+  },
+  {
+    key: 'cayetano', origins: ['local', 'spain'], chance: 0.08,
+    look: (_, r) => ({ hairStyle: 'slick', hair: pick(r, ['#8b5a2b', '#c8a15a', '#5a4a3a']), outfit: 'pijo', shirt: '#a9c4e6', accent: pick(r, ['#b3261e', '#2f6b3a', '#e8c35a']), accessory: 'pin', brows: 'smug', age: 0 }),
+    job: { text: 'Soy business developer en la empresa de mi padre', company: 'Inversiones Familiares Patrimonio S.L.', role: 'Business developer', min: 820, max: 1600, outfit: 'pijo' },
+    intro: [
+      'Hola, buenas. Me he independizado de mis padres. Bueno, me pagan el alquiler, pero la idea es la idea, ¿sabes?',
+      'Mi nómina es de ochocientos y pico porque así tributamos menos. Lo hace el asesor de papá. Un crack.',
+      'En verano Sotogrande, en invierno Baqueira y en marzo ventanilla 4. La vida, tío.',
+      'Los de fuera vienen a vivir de las ayudas. Yo vengo a vivir de las ayudas, pero porque soy de aquí, que es distinto.',
+      'Perdona, ¿esto va rápido? Tengo pádel a las doce y luego brunch.',
+      'Yo soy de Ayuso, ¿eh? Libertad. Y bajar impuestos. Y la ayuda esta, que la pago yo con mis impuestos. Bueno, los de papá.',
+      'Los de Podemos quieren quitarnos todo. A mí no me pueden quitar nada: todo está a nombre de papá.',
+    ],
+    si: ['Top. Esto me lo gasto en el pádel. Digo, en el alquiler.', 'Genial, ya le digo a papá que el sistema funciona.'],
+    no: ['¿Pero tú sabes quién es mi padre? … ¿Cómo que no te importa? Qué fuerte, tío.', 'Vale, vale. Ya llamo a papá. Él conoce al alcalde. Bueno, juega al golf con él.'],
+  },
+  {
+    key: 'cani', origins: ['local', 'spain'], chance: 0.1,
+    look: (sex, r) => ({ hairStyle: sex === 'F' ? 'ponytail' : pick(r, ['slick', 'short'] as const), hair: pick(r, ['#16110e', '#2b2018', '#c8a15a']), outfit: 'chandal', shirt: pick(r, ['#1d1d24', '#b3261e', '#2f5d7a', '#6a3d5c']), hoops: sex === 'F', accessory: sex === 'M' ? pick(r, ['cap', 'chain'] as const) : 'chain', accent: '#ffffff', age: 0, brows: 'smug' }),
+    job: { text: 'Trabajo en la peluquería de mi tía', company: 'Peluquería Yeni Estilistas', role: 'Ayudante (uñas y mechas)', min: 450, max: 900, outfit: 'chandal' },
+    intro: [
+      'Illo, ¿esto es pa lo del alquiler? Que mi novio dice que aquí te dan doscientos pavos por la cara.',
+      'Me cago en tu vida, la cola, ¿eh? Tres horas, illo. Ni en el concierto de Bad Gyal.',
+      'Yo no soy racista, yo odio a todo el mundo por igual. Al moro, al payo, a la del tercero…',
+      'Si me la das te hago las cejas gratis, que las llevas fatal, que lo sepas.',
+      'Mi prima la Jenni cobró esto el mes pasado y se compró unas Jordan. Yo lo quiero pa la renta, ¿eh?, que soy responsable.',
+      'Los políticos son todos unos hijos de puta, illo. El PSOE, el PP, Vox, los morados… Todos. Menos el de mi barrio, que me arregló la farola.',
+    ],
+    si: ['¡Ole mi arma! Esto lo celebro en el Burger.', 'Qué fuerte, me la ha dado. Lo subo a Insta ahora mismo.'],
+    no: ['¿Qué dices, chacho? Pues vale. Me cago en todo.', 'Pues que te den, illo. Con cariño, ¿eh?'],
+  },
+  {
+    key: 'guiri', origins: ['guiri'], chance: 1,
+    look: () => ({ sunburn: true, age: 2, outfit: 'polo', shirt: '#e8e0cc', accent: '#2f5d7a', glasses: 'sun', hairStyle: 'short' }),
+    job: { text: 'Estoy jubilado en la costa', company: 'UK State Pension', role: '', min: 620, max: 1200, outfit: 'polo', old: true, pension: true },
+    intro: [
+      'Hello! No soy inmigrante, soy «expat». Llevo veinte años en Valdemora y no sé decir «empadronamiento». Empa… dro… Sorry.',
+      'En la cola un señor dice «los extranjeros nos quitan todo». Luego me ve y dice «tú no, tú eres guiri». Very nice people.',
+      'Mi pensión es en libras. Con el Brexit, ahora es menos. Como mi paciencia.',
+      'I love Spain! Sol, paella, sangría… y esta oficina. Bueno, esta oficina no.',
+      'Yo voté Brexit para que no vinieran extranjeros. Y ahora el extranjero soy yo. Bloody hell.',
+    ],
+    si: ['Lovely! Gracias, amigo. ¿Una cerveza luego?', 'Brilliant. Mañana se lo cuento a todo el pub inglés.'],
+    no: ['Brexit, I suppose. Everything is Brexit.', 'Oh dear. In England this would be… well, also no.'],
+  },
 ];
 
 const STREETS = ['C/ Real', 'C/ del Molino', 'C/ San Roque', 'Av. de la Constitución', 'C/ Cervantes', 'C/ Huertas', 'C/ del Pozo', 'Pza. del Mercado', 'C/ Nueva', 'C/ de la Fuente', 'C/ Labradores', 'C/ Doctor Fleming'];
@@ -260,9 +397,10 @@ export function generatePerson(r: Rng, id: string, opt: GenOptions): Appointment
   const name = o.country === 'China' ? `${surname} ${first}` : `${first} ${surname}`;
   const foreign = o.country !== 'España';
   const nationality = foreign && !(o.nationalized && chance(r, o.nationalized)) ? NAT_CODE[o.country] : 'ESP';
-  const job = pick(r, JOBS);
+  const arch = ARCHETYPES.find((a) => a.origins.includes(o.key) && (!a.sex || a.sex === sex) && chance(r, a.chance));
+  const job = arch?.job ?? pick(r, JOBS);
   const age: 0 | 1 | 2 = job.old ? 2 : pick(r, [0, 0, 1, 1, 2] as const);
-  const look = makeLook(r, o, sex, age, job);
+  const look = { ...makeLook(r, o, sex, age, job), ...(arch?.look(sex, r) ?? {}) };
   const born = `${Number(opt.date.slice(0, 4)) - (age === 2 ? int(r, 66, 84) : age === 1 ? int(r, 40, 60) : int(r, 20, 38))}-${String(int(r, 1, 12)).padStart(2, '0')}-${String(int(r, 1, 28)).padStart(2, '0')}`;
   const place = pick(r, o.places);
   const birth = bp(place, o.country);
@@ -318,8 +456,11 @@ export function generatePerson(r: Rng, id: string, opt: GenOptions): Appointment
   const job1 = `${job.text}${job.pension ? '' : `. Gano ${shown} € al mes`}${minor ? `, y tengo ${pick(r, ['un crío', 'una niña', 'dos críos'])} en casa` : ''}.`;
   const intro: string[] = [];
   intro.push(chance(r, 0.5) ? `Buenos días. ${job1}` : job1);
-  const bigot = !foreign && o.key !== 'gitano' && chance(r, 0.38);
-  if (bigot) intro.push(pick(r, BIGOT));
+  const bigot = !arch && !foreign && o.key !== 'gitano' && chance(r, 0.38);
+  if (arch) {
+    const a1 = pick(r, arch.intro);
+    intro.push(a1, pick(r, arch.intro.filter((x) => x !== a1)));
+  } else if (bigot) intro.push(pick(r, BIGOT));
   else if (o.prejudice.length && chance(r, 0.85)) intro.push(pick(r, o.prejudice));
   else if (foreign && nationality === 'ESP') intro.push('Tengo DNI desde hace años. En la cola me han dicho que «eso no es ser español de verdad». ¿Hay un DNI de verdad y otro de mentira?');
   else intro.push(pick(r, NEUTRAL));
@@ -349,7 +490,7 @@ export function generatePerson(r: Rng, id: string, opt: GenOptions): Appointment
 
   const variant: CaseVariant = {
     when: { kind: 'always' }, mode: 'application', intro, docs: docs.map((d) => d.id), questions: qs.slice(0, 2),
-    onStamp: {
+    onStamp: arch ? { SI: pick(r, arch.si), NO: pick(r, arch.no), PROV: 'Gracias. Mañana le traigo el certificado, si me lo dan.' } : {
       SI: bigot ? 'Ya era hora de que se lo dieran a uno de aquí.' : pick(r, ['Gracias. De verdad. No sabe lo que es esto.', 'Gracias. Voy a llamar a mi madre. Llora por todo, pero esta vez es por algo bueno.', 'Gracias. Hoy pago la luz.']),
       NO: bigot ? 'Claro. A mí no. Seguro que al de detrás sí.' : pick(r, ['Ya. Lo de siempre.', 'Vale. Volveré mañana. Mañana será otro decreto.', 'Ni con papeles ni sin papeles. Ya no sé qué papel me falta.']),
       PROV: 'Gracias. Mañana le traigo el certificado, si me lo dan.',
@@ -456,7 +597,25 @@ let built = new Set<number>();
 let builtSeed: number | null = null;
 
 /** Garantiza que existen todos los días hasta `upTo` con la semilla de la partida. */
-export function ensureWorld(seed: number, upTo: number): void {
+/** Gente que llega a la cola cuando ya no queda nadie con cita (la jornada va por reloj). */
+const grown = new Map<number, number>();
+function growDay(seed: number, n: number, count: number): void {
+  const have = grown.get(n) ?? 0;
+  const day = DAYS[n];
+  for (let i = have; i < count; i++) {
+    const r = mulberry(seed * 131 + n * 7717 + i * 104729);
+    APPOINTMENTS.push(generatePerson(r, `g${n}x${i}`, { day: n, date: day.date, decreeId: day.decree }));
+  }
+  grown.set(n, Math.max(have, count));
+}
+
+/** Garantiza los días hasta `upTo` y la gente extra que ya llegó cada día (`extra`). */
+export function ensureWorld(seed: number, upTo: number, extra: Record<number, number> = {}): void {
+  ensureDays(seed, upTo);
+  for (let n = 1; n <= upTo; n++) if (extra[n]) growDay(seed, n, extra[n]);
+}
+
+function ensureDays(seed: number, upTo: number): void {
   if (builtSeed !== null && builtSeed !== seed) resetGenerated();
   builtSeed = seed;
   for (let n = 1; n <= upTo; n++) {
@@ -486,4 +645,5 @@ export function resetGenerated(): void {
   for (const k of Object.keys(APPLICANTS)) if (APPLICANTS[k].generated) delete APPLICANTS[k];
   built = new Set();
   builtSeed = null;
+  grown.clear();
 }

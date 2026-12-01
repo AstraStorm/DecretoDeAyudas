@@ -166,7 +166,7 @@ export interface Look {
   skin: string;
   hair: string;
   shirt: string;
-  hairStyle: 'short' | 'long' | 'bald' | 'bun' | 'curly' | 'ponytail' | 'quiff' | 'perm' | 'wrap';
+  hairStyle: 'short' | 'long' | 'bald' | 'bun' | 'curly' | 'ponytail' | 'quiff' | 'perm' | 'wrap' | 'dreads' | 'slick';
   face?: 'oval' | 'round' | 'long' | 'square';
   /** 0 joven · 1 mediana edad · 2 mayor (arrugas). */
   age?: 0 | 1 | 2;
@@ -175,10 +175,14 @@ export interface Look {
   browColor?: string;
   tired?: boolean;
   beard?: 'full' | 'stubble' | 'mustache';
-  glasses?: 'round' | 'square';
+  glasses?: 'round' | 'square' | 'sun';
   earrings?: boolean;
-  outfit?: 'tee' | 'collar' | 'tie' | 'hoodie' | 'vest' | 'apron' | 'cardigan' | 'scrubs';
-  accessory?: 'cap' | 'headphones' | 'phone' | 'pearls' | 'pin';
+  outfit?: 'tee' | 'collar' | 'tie' | 'hoodie' | 'vest' | 'apron' | 'cardigan' | 'scrubs' | 'polo' | 'chandal' | 'pijo' | 'patches';
+  accessory?: 'cap' | 'headphones' | 'phone' | 'pearls' | 'pin' | 'chain';
+  /** Aros grandes. */
+  hoops?: boolean;
+  /** Quemado por el sol (guiri). */
+  sunburn?: boolean;
   /** Color del pañuelo (wrap), gorra o prenda interior. */
   accent?: string;
 }

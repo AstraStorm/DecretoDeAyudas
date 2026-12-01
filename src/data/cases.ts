@@ -175,7 +175,11 @@ export const DAYS: Record<number, DaySetup> = {
       'Antes esto era un barrio decente. — ¿Cuándo? — Antes.',
       'No soy racista, pero… — Ya empezamos.',
       'Huele a comida rara. — Es mi bocadillo de chorizo. — Ah, entonces no.',
+      '¡Mira el perroflauta con el perro! — El perro tiene más papeles que tú, facha de mierda.',
+      'Joder con la cola, ni que regalaran jamón. — Regalan doscientos euros, que es medio jamón.',
       'A la gitana del tercero seguro que se lo dan. — Es española, como usted. — Ya, pero de otra manera.',
+      '¡Que se vuelvan a su país los moros! — Señora, el que está delante es de Zaragoza. — Pues que se vuelva a Zaragoza.',
+      'Hoy no les dan nada a los negratas, ¿eh? — Le está oyendo un señor de Dakar que tiene dos carreras. — ¿Y qué hace aquí? — Cola. Como usted.',
     ],
   },
   2: {
@@ -200,7 +204,10 @@ export const DAYS: Record<number, DaySetup> = {
       '¿Y tú de dónde eres? — De Melilla. — Ya, pero de dónde de verdad.',
       'La cola ha bajado. Algo habrán hecho los de la cola.',
       'Esa del pañuelo seguro que tiene cinco hijos. — Tiene uno y es médico.',
+      'Todo esto es culpa de los rojos. — Gobierna tu partido. — Pues de los rojos de mi partido.',
+      'Oye, pijo, ¿tú también vienes a por la ayuda? — Es para practicar la humildad, tío.',
       'Los rumanos vienen a robar. — Soy rumano, soy fontanero y le arreglé la caldera el jueves. — Ah, Costel. Tú no, hombre.',
+      'A los sudacas ahora doce meses, ¡bien hecho! — Yo soy de Valladolid. — Usted tiene cara de sudaca. — Usted tiene cara de no haber leído el decreto.',
     ],
   },
   3: {
@@ -222,9 +229,11 @@ export const DAYS: Record<number, DaySetup> = {
     chatter: [
       '¡A los moros sin padrón y a mí doce meses! — Señora, usted lleva cuarenta años empadronada. — ¡Por principio!',
       'Ahora me hago marroquí. — No se puede. — Pues que me lo expliquen en árabe.',
+      'Me cago en la puta Moncloa y en el puto convenio. — Señor, que hay niños. — Pues que aprendan.',
       'Esa ha pasado en dos minutos. — Porque traía todo. — Ya, ya. Todo.',
       'El de Tánger trabaja en el puerto desde 2009. — Eso dicen todos. — Eso dice su contrato.',
       'Los chinos ni piden, porque lo tienen todo. — Mi madre cose en un sótano doce horas. — Pues eso, lo tienen todo.',
+      'El moro de delante pasa sin padrón y yo, que soy de aquí, doce meses. — Usted lleva cuarenta años empadronado. — ¡Es la intención lo que cuenta!',
     ],
   },
   4: {
@@ -245,9 +254,11 @@ export const DAYS: Record<number, DaySetup> = {
     homeLine: 'Tu madre nació en Badajoz. Hoy, según el Decreto 04, sería extranjera en su propio piso. Lo dices en voz alta; no te hace gracia ni a ti.',
     chatter: [
       'Yo nací en Valdemora. — Enhorabuena. — Gracias, me costó mucho.',
+      'El guiri del bar lleva veinte años aquí y nadie le pide nada. — Es que es inglés. — ¿Y? — Pues que es inglés, joder.',
       'Mi hija nació en Madrid porque aquí no había paritorio. ¿Ahora es de fuera? — Hoy sí.',
       'Ayer los moros, hoy los de Badalona. Mañana nos tocará a los rubios.',
       'Los gitanos son de aquí desde el siglo XV. — Ya, pero de otro aquí.',
+      'Ayer los moros, hoy los catalanes de Badalona, mañana el panchito del bar. Al final cobro yo solo. — Usted nació en Cáceres. — Calle, calle.',
       'Que vuelva cada uno a su pueblo. — El mío lo cerraron en 1970. — Pues al de al lado.',
     ],
   },
@@ -278,6 +289,7 @@ export const DAYS: Record<number, DaySetup> = {
       'He denunciado a mi vecino, por si acaso. Era mi hermano.',
       'En el albergue viven como sardinas. — Porque el Ayuntamiento los metió ahí. — Pues eso.',
       'Dicen que el plan antifraude ha pillado al del plan antifraude.',
+      'En el albergue viven todos los negros juntos. — Los metió ahí el Ayuntamiento. — Pues que los separe. — Eso quiere decir otro albergue. — Pues que no.',
     ],
   },
 };
@@ -290,7 +302,7 @@ export const APPOINTMENTS: Appointment[] = [
     id: 'd1-paquita', day: 1, applicant: 'paquita',
     variants: [{
       when: { kind: 'always' }, mode: 'application',
-      intro: ['Buenos días, hija, o hijo, que con ese cristal no se ve. Vengo por lo mío, que para eso he cotizado cuarenta años. Bueno, mi marido. Yo cotizaba en casa.', 'Que conste que yo no soy racista, ¿eh? Tengo una asistenta ecuatoriana y la trato como de la familia: tampoco le pago las horas extra.'],
+      intro: ['Buenos días, hija, o hijo, que con ese cristal no se ve. Vengo por lo mío, que para eso he cotizado cuarenta años. Bueno, mi marido. Yo cotizaba en casa.', 'Que conste que yo no soy racista, ¿eh? Tengo una asistenta panchita y la trato como de la familia: tampoco le pago las horas extra.'],
       docs: ['paquita-dni', 'paquita-pension'],
       questions: [
         { id: 'sobrino', ask: '¿Tiene familia que la ayude?', answer: 'Mi sobrino, que se fue a Alemania a trabajar. Pero eso no es emigrar, ¿eh? Él fue con estudios. Bueno, con la ESO. Pero con ganas, que es lo que les falta a otros.' },
@@ -331,7 +343,7 @@ export const APPOINTMENTS: Appointment[] = [
     id: 'd1-rodrigo', day: 1, applicant: 'rodrigo',
     variants: [{
       when: { kind: 'always' }, mode: 'application',
-      intro: ['Le voy a ser sincero, que es lo único que me queda gratis: gano 900 justos.', 'Y yo soy de aquí de toda la vida, no como otros que llegan, ponen un locutorio y viven del cuento. Mírele bien la tarjeta al de la bici.'],
+      intro: ['Le voy a ser sincero, que es lo único que me queda gratis: gano 900 justos.', 'Y yo soy de aquí de toda la vida, no como los moros, que llegan, ponen un locutorio y viven del cuento. Mírele bien la tarjeta al moro de la bici.'],
       docs: ['rodrigo-dni', 'rodrigo-nomina'],
       questions: [
         { id: 'redondeo', ask: '¿Sabe que el decreto dice «inferiores a 900»?', answer: '¿Y 900 no es un poco inferior a 900,01? Piénselo. Tiene toda la mañana.' },
@@ -387,7 +399,7 @@ export const APPOINTMENTS: Appointment[] = [
     id: 'd2-dario', day: 2, applicant: 'dario',
     variants: [{
       when: { kind: 'always' }, mode: 'application',
-      intro: ['¡Holaaa, familia! Perdone, estoy en directo: hay tres mil personas viéndole. El directo se llama «Cazando paguiteros».', 'Les enseño a mi comunidad cómo los de fuera se lo llevan crudo. Y ya que estoy, pido la ayuda yo también. Para el contenido. Todo en regla, ¿eh? Mírelo bien.'],
+      intro: ['¡Holaaa, familia! Perdone, estoy en directo: hay tres mil personas viéndole. El directo se llama «Cazando paguiteros»: moros, menas y lo que caiga.', 'Les enseño a mi comunidad cómo los de fuera se lo llevan crudo. Y ya que estoy, pido la ayuda yo también. Para el contenido. Todo en regla, ¿eh? Mírelo bien.'],
       docs: ['dario-dni', 'dario-tipex', 'dario-padron'],
       questions: [
         { id: 'tipex', ask: '¿Por qué está corregido el importe?', answer: 'Eso es… la impresora. Imprime blanco a veces. Chat, decidle que la impresora imprime blanco.' },
@@ -510,7 +522,7 @@ export const APPOINTMENTS: Appointment[] = [
     id: 'd4-ortega', day: 4, applicant: 'ortega',
     variants: [{
       when: { kind: 'always' }, mode: 'application',
-      intro: ['¡Por fin un decreto con sentido común! Ramón Ortega, nacido aquí, en la calle Real, en la cama de mi madre. Socio número 7 de la Asociación Vecinal.', 'Los de los pisos patera, ya sabe usted de quién hablo, que donde viven veinte cocinan raro y cobran veinte veces. No me haga decirlo, que luego todo es racismo.'],
+      intro: ['¡Por fin un decreto con sentido común! Ramón Ortega, nacido aquí, en la calle Real, en la cama de mi madre. Socio número 7 de la Asociación Vecinal.', 'Los de los pisos patera: moros, negros, sudacas… Veinte en un piso, cocinando raro y cobrando veinte veces. Y no me llame racista, que tengo un amigo panchito. Bueno, conocido.'],
       docs: ['ortega-dni', 'ortega-subsidio'],
       questions: [
         { id: 'folletos', ask: '¿Qué hace en la Asociación?', answer: 'Reparto los folletos del Plan Antifraude. «¿Tres hogares en una dirección? ¡Fraude seguro!». Con dibujito. Lo diseñé yo.' },
@@ -578,7 +590,7 @@ export const APPOINTMENTS: Appointment[] = [
     id: 'd5-presidente', day: 5, applicant: 'presidente',
     variants: [{
       when: { kind: 'always' }, mode: 'application',
-      intro: ['¡Buenos días! Ernesto Bellido, presidente de la Asociación Vecinal. El del plan antifraude: ¿ha visto qué limpia está la cola?', 'Donde viven muchos, algo raro pasa. Y donde viven muchos con apellidos que no sé pronunciar, más. Lo mío es distinto: lo mío es tradición. Le traigo una carta que vale como certificado municipal. Lo digo yo, que la he escrito.'],
+      intro: ['¡Buenos días! Ernesto Bellido, presidente de la Asociación Vecinal. El del plan antifraude: ¿ha visto qué limpia está la cola?', 'Donde viven muchos, algo raro pasa. Y donde viven muchos moros, más. Lo mío es distinto: lo mío es tradición. Le traigo una carta que vale como certificado municipal. Lo digo yo, que la he escrito.'],
       docs: ['pres-dni', 'pres-pension', 'pres-padron', 'pres-carta'],
       questions: [
         { id: 'firma', ask: '¿Quién firma la carta?', answer: 'Yo. Como presidente, como vecino y como redactor. Tres firmas en una: eso es eficiencia.' },

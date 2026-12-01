@@ -169,6 +169,13 @@ export const sfx = {
     tone(880, 0.09, { type: 'square', gain: 0.07 });
     tone(660, 0.14, { type: 'square', gain: 0.07, delay: 0.11 });
   },
+  /** Tortas en la cola. */
+  brawl(): void {
+    for (let i = 0; i < 9; i++) {
+      noise(0.07, { filter: 'lowpass', freq: 500 + Math.random() * 500, gain: 0.35, delay: i * 0.33 + Math.random() * 0.1 });
+      if (i % 3 === 0) tone(160 + Math.random() * 80, 0.1, { type: 'square', gain: 0.05, to: 90, delay: i * 0.33 });
+    }
+  },
   tick(): void {
     tone(2200, 0.012, { type: 'square', gain: 0.03 });
   },

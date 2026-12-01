@@ -2,7 +2,7 @@
 // decreto del día), auditoría diaria, casa e informe final.
 import { APPLICANTS, CAMPAIGN_DAYS, DAYS } from '../data/cases';
 import { ARTICLES, DECREES } from '../data/decrees';
-import { appointmentById, consequences, dayIncome, finalSavings, finesOfDay, household, isEndless, savingsAtNight, summary, type GameState } from '../engine/state';
+import { appointmentById, consequences, dayIncome, finalSavings, finesOfDay, household, isEndless, offersFor, ownedBefore, savingsAtNight, summary, type GameState } from '../engine/state';
 import { EPILOGUE, expensesFor } from '../data/story';
 import { artLabel } from '../engine/rules';
 import { esc, giftSVG, rich } from './paper';
@@ -172,11 +172,18 @@ export function overScreen(s: GameState): string {
     </div>`;
 }
 
+const OWNED_LABEL: Record<string, string> = {
+  play: '🎮 la Play con el GTA', estufa: '🔥 estufa', microondas: '🍲 microondas', seguro: '🩺 seguro médico', abrigo: '🧥 abrigo de tu madre',
+  bandera: '🇪🇸 bandera en el balcón', tele: '📺 tele de 65"', curso: '📗 curso de árabe', futbol: '⚽ entrada usada del Madrid–Barça', patinete: '🛴 patinete',
+};
+
 export function homeScreen(s: GameState): string {
   const inc = dayIncome(s, s.day);
   const money = savingsAtNight(s, s.day);
   const prev = money - inc.total;
-  const items = expensesFor(s.day);
+  const owned = ownedBefore(s, s.day);
+  const items = expensesFor(s.day, owned);
+  const offers = offersFor(s, s.day);
   // por defecto se marca lo que cabe, en orden (el alquiler va primero)
   let budget = money;
   const pre = new Set(items.filter((e) => (budget >= e.amount ? ((budget -= e.amount), true) : false)).map((e) => e.id));
@@ -196,6 +203,11 @@ export function homeScreen(s: GameState): string {
         <div class="expenses">
           ${items.map((e) => `<label class="expense ${e.required ? 'req' : ''}"><input type="checkbox" data-exp="${e.id}" data-amount="${e.amount}" ${pre.has(e.id) ? 'checked' : ''}> <span>${esc(e.label)}</span><b>${e.amount} €</b><small>Si no: ${esc(e.skipNote)}</small></label>`).join('')}
         </div>
+        <h3>Escaparate de esta noche <small class="shop__sub">(el vecino del cuarto vende de todo)</small></h3>
+        <div class="expenses shop">
+          ${offers.map((o) => `<label class="expense expense--shop"><input type="checkbox" data-exp="${o.id}" data-amount="${o.amount}"> <span>${esc(o.label)}</span><b>${o.amount ? `${o.amount} €` : '0 € hoy'}</b><small>${esc(o.note)}</small></label>`).join('')}
+        </div>
+        ${owned.length ? `<p class="owned">En casa: ${[...new Set(owned)].filter((id) => id !== 'loteria').map((id) => OWNED_LABEL[id] ?? id).join(' · ') || '—'}</p>` : ''}
         <p class="home__left">Le quedan: <b data-left>${money} €</b></p>
         <button type="button" class="big-btn" data-act="sleep">${s.day === CAMPAIGN_DAYS ? 'Dormir (informe de la semana)' : 'Dormir (día siguiente)'}</button>
       </div>

@@ -2,7 +2,7 @@
 // acción. La gente generada sale de la semilla, así que no hace falta guardarla.
 import { APPLICANTS, APPOINTMENTS, CAMPAIGN_DAYS, DAYS, DOCS } from '../data/cases';
 import { ensureWorld, resetGenerated } from '../data/gen';
-import { ECONOMY, expensesFor, penaltyFor } from '../data/story';
+import { CUOTA_TELE, ECONOMY, expensesFor, penaltyFor, PRIMA_BANDERA, SHOP, type Offer } from '../data/story';
 import { grade, type Grade } from './audit';
 import { assess, bestVerdict, collectFacts, VERDICT_RANK, type Assessment } from './rules';
 import type { Appointment, CaseVariant, DayNum, Declaration, Gift, HistoryCondition, Verdict } from './types';
@@ -77,12 +77,32 @@ export interface GameState {
   home: { day: DayNum; bought: string[] }[];
   /** Regalos colgados en la pared de la garita. */
   wall: WallItem[];
+  /** Minutos de jornada transcurridos hoy (la ventanilla abre a las 9:00). */
+  clock?: number;
+  /** Gente sin cita que ha llegado a la cola cada día (se regenera con la semilla). */
+  extra?: Record<number, number>;
+}
+
+/** Jornada: de 9:00 a 15:00. Un minuto de juego por segundo real. */
+export const OPEN_AT = 9 * 60;
+export const DAY_MINUTES = 6 * 60;
+export const timeUp = (s: GameState) => (s.clock ?? 0) >= DAY_MINUTES;
+export const clockLabel = (s: GameState) => {
+  const m = OPEN_AT + Math.min(s.clock ?? 0, DAY_MINUTES);
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+};
+
+/** Avanza el reloj de la ventanilla. Devuelve true si justo ahora ha llegado la hora de cierre. */
+export function tick(s: GameState, minutes: number): boolean {
+  const before = timeUp(s);
+  s.clock = Math.min(DAY_MINUTES, (s.clock ?? 0) + minutes);
+  return !before && timeUp(s);
 }
 
 export function newGame(seed = Math.floor(Math.random() * 1e9)): GameState {
   resetGenerated();
   ensureWorld(seed, 1);
-  return { version: 2, seed, day: 1, phase: 'morning', queue: 0, records: [], payments: [], provisionals: [], debts: [], signatures: {}, home: [], wall: [] };
+  return { version: 2, seed, day: 1, phase: 'morning', queue: 0, records: [], payments: [], provisionals: [], debts: [], signatures: {}, home: [], wall: [], clock: 0, extra: {} };
 }
 
 export function load(): GameState | null {
@@ -92,7 +112,8 @@ export function load(): GameState | null {
     const s = JSON.parse(raw) as GameState;
     if (s.version !== 2) return null;
     s.wall ??= [];
-    ensureWorld(s.seed, s.day);
+    s.extra ??= {};
+    ensureWorld(s.seed, s.day, s.extra);
     return s;
   } catch {
     return null;
@@ -206,15 +227,23 @@ export function solve(s: GameState): { question?: string; verdict: Verdict; arti
 export function startDay(s: GameState): void {
   s.phase = 'desk';
   s.queue = 0;
+  s.clock = 0;
   s.current = undefined;
   save(s);
 }
 
 /** Llama al siguiente solicitante. Devuelve false si la cola del día se ha acabado. */
 export function callNext(s: GameState): boolean {
-  const list = dayAppointments(s.day);
+  let list = dayAppointments(s.day);
   if (s.current) s.queue++;
-  if (s.queue >= list.length) {
+  // mientras haya hora, la cola no se acaba: llega gente sin cita
+  if (s.queue >= list.length && !timeUp(s)) {
+    s.extra ??= {};
+    s.extra[s.day] = (s.extra[s.day] ?? 0) + 1;
+    ensureWorld(s.seed, s.day, s.extra);
+    list = dayAppointments(s.day);
+  }
+  if (s.queue >= list.length || timeUp(s)) {
     s.current = undefined;
     s.phase = 'audit';
     save(s);
@@ -385,30 +414,62 @@ export function dayIncome(s: GameState, day: DayNum): { lines: IncomeLine[]; tot
       if (r.grade.result === 'error') lines.push({ label: `Inspección · expediente por cohecho (${name})`, amount: -ECONOMY.bribeFine });
     }
   }
+  // lo que compraste en el escaparate también cuenta
+  const owned = ownedBefore(s, day);
+  const denials = s.records.filter((r) => r.day === day && r.mode === 'application' && r.verdict === 'NO').length;
+  if (owned.includes('bandera') && denials) lines.push({ label: `Bonificación patriótica (bandera en el balcón) · ${denials} denegaciones`, amount: PRIMA_BANDERA * denials });
+  const prev = s.home.find((h) => h.day === day - 1);
+  if (prev?.bought.includes('loteria')) {
+    const prize = lotteryPrize(s, day - 1);
+    lines.push({ label: prize >= 600 ? 'Lotería: ¡PREMIO! (Hacienda se queda su parte mañana)' : prize ? 'Lotería: reintegro' : 'Lotería: nada. Como siempre.', amount: prize });
+  }
+  const tele = s.home.find((h) => h.bought.includes('tele'));
+  if (tele && day > tele.day && day <= tele.day + 10) lines.push({ label: `Cuota de la tele de 65" (${day - tele.day}/10)`, amount: -CUOTA_TELE });
   return { lines, total: lines.reduce((t, l) => t + l.amount, 0) };
 }
 
-const spent = (day: DayNum, bought: string[]) => expensesFor(day).filter((e) => bought.includes(e.id)).reduce((t, e) => t + e.amount, 0);
+/** Lo que ya tienes en casa antes de la noche de `day` (comprado en el escaparate). */
+export function ownedBefore(s: GameState, day: DayNum): string[] {
+  return s.home.filter((h) => h.day < day).flatMap((h) => h.bought.filter((id) => SHOP.some((o) => o.id === id)));
+}
+
+/** Escaparate de la noche: tres caprichos o trampas, distintos cada noche. */
+export function offersFor(s: GameState, day: DayNum): Offer[] {
+  const owned = ownedBefore(s, day);
+  const pool = SHOP.filter((o) => o.repeat || !owned.includes(o.id));
+  let h = (s.seed ^ (day * 2654435761)) >>> 0;
+  const rnd = () => ((h = (Math.imul(h, 1103515245) + 12345) >>> 0) / 4294967296);
+  return pool.map((o) => ({ o, k: rnd() })).sort((a, b) => a.k - b.k).slice(0, 3).map((x) => x.o);
+}
+
+const spent = (s: GameState, day: DayNum, bought: string[]) =>
+  [...expensesFor(day, ownedBefore(s, day)), ...offersFor(s, day)].filter((e) => bought.includes(e.id)).reduce((t, e) => t + e.amount, 0);
+
+/** Resultado del décimo comprado la noche `day` (0, reintegro o premio). */
+export function lotteryPrize(s: GameState, day: DayNum): number {
+  const r = ((s.seed * 31 + day * 7919) % 1000) / 1000;
+  return r < 0.03 ? 600 : r < 0.15 ? 20 : 0;
+}
 
 /** Ahorros al llegar a casa la noche de `day` (antes de pagar los gastos de esa noche). */
 export function savingsAtNight(s: GameState, day: DayNum): number {
   let money = ECONOMY.startSavings;
   for (let d = 1; d <= day; d++) {
     money += dayIncome(s, d).total;
-    if (d < day) money -= spent(d, s.home.find((h) => h.day === d)?.bought ?? []);
+    if (d < day) money -= spent(s, d, s.home.find((h) => h.day === d)?.bought ?? []);
   }
   return money;
 }
 
 export function finalSavings(s: GameState): number {
   const last = s.home[s.home.length - 1];
-  return last ? savingsAtNight(s, last.day) - spent(last.day, last.bought) : ECONOMY.startSavings;
+  return last ? savingsAtNight(s, last.day) - spent(s, last.day, last.bought) : ECONOMY.startSavings;
 }
 
 /** Paga los gastos elegidos (si llega) y pasa a la mañana siguiente o al informe final. */
 export function finishHome(s: GameState, bought: string[]): boolean {
   const money = savingsAtNight(s, s.day);
-  if (spent(s.day, bought) > money) return false;
+  if (spent(s, s.day, bought) > money) return false;
   s.home = s.home.filter((h) => h.day !== s.day);
   s.home.push({ day: s.day, bought: [...bought] });
   const end = gameOverReason(s);
@@ -431,7 +492,9 @@ export function household(s: GameState, tonight?: string[]): Household {
   if (tonight) nights.push({ day: s.day, bought: tonight });
   const missed = (id: string) => nights.filter((h) => expensesFor(h.day).some((e) => e.id === id) && !h.bought.includes(id)).length;
   const h = { medsMissed: missed('medicinas'), foodMissed: missed('comida'), heatMissed: missed('calefaccion'), rentMissed: missed('alquiler') };
-  return { ...h, mother: Math.max(0, 3 - h.medsMissed - Math.floor(h.heatMissed / 2)) };
+  const owned = nights.flatMap((n) => n.bought);
+  const cold = Math.floor(h.heatMissed / (owned.includes('abrigo') ? 4 : 2));
+  return { ...h, mother: Math.max(0, Math.min(3, 3 + (owned.includes('seguro') ? 1 : 0) - h.medsMissed - cold)) };
 }
 
 export function gameOverReason(s: GameState): string | null {
@@ -445,7 +508,8 @@ export function gameOverReason(s: GameState): string | null {
 /** Pasa al día siguiente (también desde el informe final, para seguir en modo infinito). */
 export function nextDay(s: GameState): void {
   s.day += 1;
-  ensureWorld(s.seed, s.day);
+  s.clock = 0;
+  ensureWorld(s.seed, s.day, s.extra ?? {});
   s.phase = 'morning';
   s.queue = 0;
   s.current = undefined;
@@ -479,6 +543,12 @@ export function consequences(s: GameState): string[] {
   if (rec('d3-karima')?.verdict === 'SI' && rec('d3-rodrigo')?.verdict === 'SI') out.push({ p: 7, t: 'Karima y Rodrigo cobraron el mismo día. Rodrigo lo ha denunciado como «agravio». Karima le limpia la habitación del hotel donde celebró la denuncia.' });
   if (rec('d5-presidente')?.verdict === 'NO') out.push({ p: 8, t: 'El presidente ha recurrido el artículo 6, que él mismo propuso. La asamblea lo estudiará; él preside la asamblea.' });
   if (rec('d4-fatima')?.verdict === 'NO') out.push({ p: 7, t: 'Fátima ha recurrido adjuntando un mapa de España. El recurso lo estudia alguien que también necesita el mapa.' });
+  const bought = s.home.flatMap((h) => h.bought);
+  if (bought.includes('play')) out.push({ p: 6, t: 'Te compraste la Play con el GTA. Tu madre dice que ese juego es «de matar gente». Le explicas que lo tuyo es denegar ayudas. No ve la diferencia.' });
+  if (bought.includes('bandera')) out.push({ p: 7, t: 'La bandera de tu balcón sale en la foto del periódico, junto al titular «Prioridad Nacional». Te ha subido la prima. No te ha subido la autoestima.' });
+  if (bought.includes('curso')) out.push({ p: 5, t: 'Gracias al curso de árabe entendiste lo que dijo Karima en la cola: «este también cobra por decir que no». Tenía razón.' });
+  if (bought.includes('tele')) out.push({ p: 5, t: 'La tele de 65 pulgadas te ha costado 140 € a plazos. Ahora ves los decretos del alcalde en tamaño real.' });
+  if (bought.filter((x) => x === 'loteria').length >= 3) out.push({ p: 5, t: `Has comprado ${bought.filter((x) => x === 'loteria').length} décimos. Jefatura dice que eso también es una ayuda al alquiler, pero para Hacienda.` });
   if (rec('d5-awa')?.verdict === 'NO') out.push({ p: 8, t: 'Las tres familias del albergue La Esperanza han sido suspendidas por vivir donde el Ayuntamiento las alojó.' });
   const dar = s.records.find((r) => r.applicant === 'dario' && r.verdict === 'SI');
   if (dar) out.push({ p: 8, t: 'Darío cobró la ayuda y lo contó en directo: «el sistema es un coladero». Usted sale pixelado. Su madre le ha reconocido igual.' });

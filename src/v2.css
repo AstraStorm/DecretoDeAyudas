@@ -213,3 +213,40 @@
 .insp-tag { animation: insp-fade 3.6s ease-out both; }
 @keyframes insp-fade { 0% { opacity: 0; } 6% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
 .inspect-hint { left: 236px; right: 10px; bottom: 10px; font-size: 11px; padding: 4px 8px; }
+.shop__sub { font: 12px var(--mono); color: #7a6f55; font-weight: 400; }
+.expense--shop { background: #f4f0ff; border-color: #c4b8e6; }
+.expense--shop:has(input:not(:checked)) span { text-decoration: none; color: inherit; }
+.expense--shop:has(input:checked) { background: #e8ffe8; border-color: #6fb56f; }
+.owned { font: 12px var(--mono); color: #5a4a2a; background: #fff6d6; padding: 5px 8px; }
+
+/* ------------------------------------------------------------ reloj y cierre */
+.tb-clock b { font-size: 15px; letter-spacing: 0.06em; }
+.tb-clock.late b { color: #ffb347; }
+.tb-clock.closed b { color: #ff6b5a; animation: blinkwait 1s steps(2) infinite; }
+.closing-banner { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%) rotate(-3deg); z-index: 9700; pointer-events: none; font: 900 34px var(--mono); letter-spacing: 0.06em; color: #b3261e; background: #fff6d6; border: 6px double #b3261e; padding: 14px 26px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4); animation: slam 0.4s cubic-bezier(0.2, 1.6, 0.4, 1), insp-fade 3.5s both; }
+.closing-note { font: 700 12px var(--mono); color: #b3261e; text-align: center; animation: blinkwait 1.4s ease-in-out infinite; }
+
+/* ------------------------------------------------------------ broncas en la cola */
+.qfig.fighting .qfig__svg { animation: punch 0.22s ease-in-out infinite alternate; }
+.qfig.fighting--r .qfig__svg { animation-direction: alternate-reverse; transform-origin: 50% 100%; }
+@keyframes punch { from { transform: translateX(-4px) rotate(-8deg); } to { transform: translateX(8px) rotate(10deg); } }
+.qfight { position: absolute; bottom: 30px; width: 70px; height: 50px; z-index: 7; pointer-events: none; }
+.qfight span { position: absolute; left: 14px; top: 4px; font-size: 34px; animation: pop 0.3s ease-in-out infinite alternate; }
+.qfight i { position: absolute; color: #ffd23f; font-style: normal; font-size: 16px; animation: stars 0.9s linear infinite; }
+.qfight i:nth-of-type(1) { left: 0; top: 0; } .qfight i:nth-of-type(2) { left: 52px; top: 6px; animation-delay: 0.3s; } .qfight i:nth-of-type(3) { left: 26px; top: 36px; animation-delay: 0.6s; }
+@keyframes stars { 0% { transform: rotate(0) scale(0.6); opacity: 0; } 50% { opacity: 1; } 100% { transform: rotate(180deg) scale(1.2) translateY(-10px); opacity: 0; } }
+.qguard { transition: left 1.5s linear; z-index: 6; left: 14px; }
+.qguard .qfig__svg { animation: qbob 0.35s ease-in-out infinite; }
+.qguard__tag { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); font: 700 7px var(--mono); color: #fff; background: #1d2a44; padding: 1px 3px; white-space: nowrap; }
+.qfig.escorted { transition: left 1.4s ease-in, opacity 1.4s ease-in; left: 20px !important; opacity: 0; }
+
+/* ------------------------------------------------------------ tutorial: Paco */
+.tut__box--paco { display: flex; gap: 12px; padding: 12px 14px; border-top: 0; border-left: 6px solid #5a6b5a; background: #fffdf4; transition: left 0.35s ease, top 0.35s ease; }
+.tut__box--paco.fresh { animation: say-in 0.35s ease-out; }
+.tut__face { flex: none; width: 92px; height: 92px; border-radius: 50%; overflow: hidden; background: linear-gradient(180deg, #b7c3bd, #8d9b95); box-shadow: inset 0 0 0 3px #fff, 0 2px 6px rgba(0, 0, 0, 0.3); }
+.tut__face .portrait { width: 120%; height: 120%; margin: -4% 0 0 -10%; }
+.tut__talk { flex: 1; min-width: 0; }
+.tut__who { font: 700 15px var(--mono); color: #3a4a3a; display: flex; align-items: baseline; gap: 6px; }
+.tut__who small { font-weight: 400; font-size: 11px; color: #888; }
+.tut__who .tut__step { position: static; margin-left: auto; }
+.tut__talk p { margin: 6px 0 10px; font-size: 15px; line-height: 1.45; }
