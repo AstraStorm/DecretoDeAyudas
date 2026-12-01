@@ -289,3 +289,21 @@ body:has(.desk-screen) .lamp { left: 196px; width: 150px; }
 .return-all:active { transform: translateY(2px); box-shadow: none; }
 .fire-meter { font: 13px var(--mono); padding: 6px 10px; background: #f3f0e6; border-left: 4px solid #8a8a7a; }
 .fire-meter.risk { background: #ffeceb; border-left-color: #b3261e; color: #7a1414; animation: blinkwait 1.8s ease-in-out infinite; }
+
+/* ------------------------------------------------------------ papeles algo más pequeños (y más aún si hay muchos abiertos) */
+.surface { --dz: 1.16; }
+.surface:has(.doc:not(.doc--folded) ~ .doc:not(.doc--folded) ~ .doc:not(.doc--folded)) { --dz: 1.04; }
+.surface:has(.doc:not(.doc--folded) ~ .doc:not(.doc--folded) ~ .doc:not(.doc--folded) ~ .doc:not(.doc--folded) ~ .doc:not(.doc--folded)) { --dz: 0.94; }
+.doc:not(.doc--folded) > .paper { zoom: var(--dz); }
+.doc--folded > .closed { zoom: 1.06; }
+
+/* ------------------------------------------------------------ sin corcho: la ventanilla crece y los regalos van al fondo */
+.window__glass { height: 372px; }
+.person { width: 330px; height: 330px; }
+.backwall { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.backwall .gift { position: absolute; width: 58px; pointer-events: auto; filter: drop-shadow(2px 3px 2px rgba(0, 0, 0, 0.35)) saturate(0.9); }
+.backwall .gift:hover { transform: rotate(0) scale(2.2); z-index: 20; }
+.backwall .gift--flag { width: 82px; }
+.backwall .gift-svg { opacity: 0.95; }
+.q-locked { font: 12px var(--mono); color: #8a826c; border: 1px dashed #c9bd9c; padding: 6px 8px; background: rgba(255, 255, 255, 0.4); }
+.q-btn--interrogate { border-color: #b3261e; color: #7a1414; font-weight: 600; }

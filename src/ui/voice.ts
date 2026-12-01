@@ -50,6 +50,11 @@ export const voices = {
     synth.speak(u);
   },
   stop(): void { synth?.cancel(); },
+  /** Diálogo de la cola: cada frase con su voz, una detrás de otra (solo si no habla nadie). */
+  dialog(lines: { text: string; a: Applicant }[], volume: number): void {
+    if (!enabled || !synth || synth.speaking || synth.pending) return;
+    for (const l of lines) this.say(l.text, l.a, volume);
+  },
   /** Murmullo de la cola: solo si nadie está hablando en la ventanilla; más bajo cuanto más lejos. */
   ambient(text: string, a: Applicant, volume: number): void {
     if (!enabled || !synth || synth.speaking || synth.pending) return;

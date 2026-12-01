@@ -3,7 +3,7 @@
 import { APPLICANTS, DAYS, DOCS } from '../data/cases';
 import { ARTICLES, DECREES, DECREE_ORDER } from '../data/decrees';
 import {
-  appointmentById, ask, bribeOf, callNext, canCallNext, clockLabel, giveBack, resolutionId, returnables, dayAppointments, evaluationContext, finesOfDay, isEndless, setBribe, setMissingDoc, setVerdict, tick, timeUp,
+  appointmentById, ask, bribeOf, callNext, canCallNext, clockLabel, giveBack, ownedBefore, resolutionId, returnables, dayAppointments, evaluationContext, finesOfDay, isEndless, setBribe, setMissingDoc, setVerdict, tick, timeUp,
   signatureFree, stamp, stampProblems, toggleArticle, variantOf, save, type GameState,
 } from '../engine/state';
 import { artLabel } from '../engine/rules';
@@ -42,6 +42,20 @@ function specks(seed: string): string {
 }
 
 const pick = <T>(xs: T[]): T => xs[Math.floor(Math.random() * xs.length)];
+
+/** Preguntas de interrogatorio: piden explicaciones por un papel raro. */
+const INTERROGATE = new Set(['papel', 'tipex']);
+
+/** Huecos libres de la pared del fondo (en %), alrededor de la cabeza de la persona. */
+const WALL_SPOTS: [number, number][] = [[3, 5], [76, 22], [22, 3], [57, 3], [2, 38], [80, 50], [38, 1], [4, 66], [82, 74]];
+/** Compras del escaparate que acaban colgadas en la pared. */
+const DECOR: Record<string, { kind: string; label: string }> = {
+  bandera: { kind: 'bandera', label: 'Bandera de España (la del balcón no cabía, se ha traído otra)' },
+  futbol: { kind: 'futbol', label: 'Bufanda del Madrid–Barça' },
+  curso: { kind: 'diploma', label: 'Diploma de árabe online, nivel A1' },
+  loteria: { kind: 'decimo', label: 'Décimo de lotería (no ha tocado)' },
+  play: { kind: 'poster', label: 'Póster del GTA VI' },
+};
 
 const INK: Record<Verdict, string> = { SI: '#2f6b3a', NO: '#b3261e', PROV: '#b9821a' };
 
@@ -158,7 +172,6 @@ export class DeskView {
     const day = DAYS[s.day];
     const cur = s.current;
     const a = cur ? appointmentById(cur.appointment) : null;
-    const v = variantOf(s);
     const applicant = a ? APPLICANTS[a.applicant] : null;
     const canNext = canCallNext(s);
     const pending = returnables(s);
@@ -190,9 +203,6 @@ export class DeskView {
       <main class="office ${this.holding ? 'holding' : ''} ${this.inspecting ? 'inspecting' : ''}">
         ${this.queueHTML(entering)}
         <section class="counter">
-          <div class="wall" aria-label="Pared de la garita">
-            ${s.wall.length ? s.wall.map((w, i) => `<figure class="gift ${this.newGift && i === s.wall.length - 1 ? 'gift--new' : ''}" style="--r:${(((i * 37) % 11) - 5) * 1.3}deg" title="${esc(w.label)}"><i class="gift__pin"></i>${giftSVG(w.kind)}</figure>`).join('') : '<span class="wall__empty">Pared de la garita · aquí se cuelga lo que le regalen</span>'}
-          </div>
           <div class="window ${pending.length ? 'return-target' : ''}" data-window>
             ${pending.length ? `<div class="return-hint">↩ Arrastre aquí sus papeles para devolvérselos (${pending.length})</div>` : ''}
             <div class="window__top">
@@ -200,6 +210,7 @@ export class DeskView {
               <div class="window__sign">VENTANILLA 4</div>
             </div>
             <div class="window__glass">
+              ${this.backWallHTML()}
               ${applicant ? `<div class="person ${entering ? 'enter' : ''} ${cur?.stamped ? `mood-${cur.stamped}` : ''}" data-person data-k="photo" data-v="${esc(lookKey(applicant.look))}">${portraitSVG(applicant)}</div>` : '<div class="window__empty">— Cerrado al público —<br><small>Pulse «Siguiente»</small></div>'}
               <div class="window__grille" aria-hidden="true"></div>
             </div>
@@ -214,9 +225,7 @@ export class DeskView {
                 }).join('')
               : `<p class="say say--sys">${esc(day.morning[0])}</p>`}
           </div>
-          <div class="questions">
-            ${v && cur ? v.questions.map((q) => `<button type="button" class="q-btn ${cur.asked === q.id ? 'asked' : ''}" data-act="ask" data-id="${q.id}" ${cur.asked || cur.stamped ? 'disabled' : ''}>¿? ${esc(q.ask)}</button>`).join('') + `<small class="q-note">${cur.asked ? 'Ya ha hecho su pregunta.' : 'Solo una pregunta por expediente.'}</small>` : ''}
-          </div>
+          <div class="questions">${this.questionsHTML()}</div>
           ${pending.length ? `<button type="button" class="return-all" data-act="return-all">↩ Devolverle todo (${pending.length} papel${pending.length > 1 ? 'es' : ''})</button>` : ''}
           <button type="button" class="next-btn ${canNext && cur?.stamped ? 'pulse' : ''}" data-act="next" ${canNext ? '' : 'disabled'}>${pending.length ? 'Devuelva antes sus papeles' : timeUp(s) ? 'Cerrar ventanilla ▶' : 'Siguiente ▶'}</button>
           ${timeUp(s) && !cur?.stamped && cur ? '<div class="closing-note">Son las 14:00: termine con esta persona y cierre.</div>' : ''}
@@ -398,19 +407,33 @@ export class DeskView {
 
   private nextFight = Date.now() + 35000 + Math.random() * 30000;
 
+  /** Bocadillo en la cola. Si es un diálogo («… — …»), la respuesta la dice el de al lado, con su voz. */
   private bubble(f: HTMLElement, text: string, ms: number): void {
-    const b = document.createElement('div');
-    b.className = 'qbubble';
-    b.textContent = text;
-    f.append(b);
+    const parts = text.split(' — ');
+    const figs = [...this.root.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in):not(.qguard)')];
+    const at = figs.indexOf(f);
+    const other = figs[at + 1] ?? figs[at - 1] ?? f;
     // cuanto más lejos de la ventanilla, más bajo se oye
     const x = Number(f.style.getPropertyValue('--x')) || 1;
-    const vol = Math.max(0.06, 0.32 - x * 0.028);
-    b.style.opacity = String(Math.max(0.75, 1 - x * 0.025));
-    sfx.blip(150 + Math.random() * 120, vol * 0.2);
-    const seed = f.querySelector('svg')?.outerHTML.length ?? x;
-    voices.ambient(text.split(' — ')[0], { id: `q${seed}`, name: '', household: '', address: '', look: {} as never, voice: seed % 2 ? 'm' : 'f' }, vol);
-    setTimeout(() => b.remove(), ms);
+    const vol = Math.max(0.08, 0.4 - x * 0.03);
+    const who = (el: HTMLElement) => {
+      const seed = el.querySelector('svg')?.outerHTML.length ?? x;
+      return { id: `q${seed}`, name: '', household: '', address: '', look: {} as never, voice: (seed % 2 ? 'm' : 'f') as 'm' | 'f' };
+    };
+    const per = parts.length > 1 ? Math.max(1800, ms / parts.length + 600) : ms;
+    parts.forEach((part, k) => setTimeout(() => {
+      const el = k % 2 ? other : f;
+      if (!el.isConnected) return;
+      el.querySelector('.qbubble')?.remove();
+      const b = document.createElement('div');
+      b.className = 'qbubble';
+      b.textContent = part;
+      b.style.opacity = String(Math.max(0.78, 1 - x * 0.025));
+      el.append(b);
+      sfx.blip(150 + Math.random() * 120, vol * 0.2);
+      setTimeout(() => b.remove(), per + 300);
+    }, k * per));
+    voices.dialog(parts.map((t, k) => ({ text: t, a: who(k % 2 ? other : f) })), vol);
   }
 
   /** Bronca en la cola: insultos, golpes y Seguridad que se los lleva. La ventanilla pierde 10 minutos. */
@@ -609,6 +632,34 @@ export class DeskView {
         <small class="art__drag">${cur && !cur.stamped ? 'También puede arrastrar el artículo al expediente.' : ''}</small>
       </article>
       <div class="page__num">${d.articles.indexOf(page) + 2}</div>`;
+  }
+
+  /** Preguntas. El interrogatorio por un papel raro solo se abre tras encontrar una discrepancia con la lupa. */
+  private questionsHTML(): string {
+    const cur = this.s.current, v = variantOf(this.s);
+    if (!cur || !v) return '';
+    const found = cur.log.some((l) => l.text.startsWith('🔍 Discrepancia'));
+    return v.questions.map((q) => {
+      const interrogate = INTERROGATE.has(q.id);
+      if (interrogate && !found && cur.asked !== q.id) return '<div class="q-locked">🔒 Interrogatorio: antes encuentre una discrepancia con la lupa 🔍</div>';
+      return `<button type="button" class="q-btn ${cur.asked === q.id ? 'asked' : ''} ${interrogate ? 'q-btn--interrogate' : ''}" data-act="ask" data-id="${q.id}" ${cur.asked || cur.stamped ? 'disabled' : ''}>${interrogate ? '⚠ Interrogar:' : '¿?'} ${esc(q.ask)}</button>`;
+    }).join('') + `<small class="q-note">${cur.asked ? 'Ya ha hecho su pregunta.' : 'Solo una pregunta por expediente.'}</small>`;
+  }
+
+  // ------------------------------------------------------------ pared del fondo de la garita
+
+  /** Lo que se cuelga detrás de la persona: los regalos y lo que usted ha comprado (la bandera…). */
+  private backWallHTML(): string {
+    const s = this.s;
+    const bought = [...new Set(ownedBefore(s, s.day))];
+    const decor = bought.map((id) => DECOR[id]).filter(Boolean) as { kind: string; label: string }[];
+    const items = [...decor.map((d) => ({ ...d, isNew: false })), ...s.wall.map((w, i) => ({ kind: w.kind as string, label: w.label, isNew: this.newGift && i === s.wall.length - 1 }))];
+    if (!items.length) return '';
+    return `<div class="backwall" aria-label="Pared del fondo">${items.map((it, i) => {
+      const [l, t] = WALL_SPOTS[i % WALL_SPOTS.length];
+      const lap = Math.floor(i / WALL_SPOTS.length) * 4;
+      return `<figure class="gift ${it.isNew ? 'gift--new' : ''} ${it.kind === 'bandera' ? 'gift--flag' : ''}" style="left:${l + lap}%;top:${t + lap}%;--r:${(((i * 37) % 11) - 5) * 1.4}deg" title="${esc(it.label)}"><i class="gift__pin"></i>${giftSVG(it.kind)}</figure>`;
+    }).join('')}</div>`;
   }
 
   // ------------------------------------------------------------ impresora de multas
@@ -970,8 +1021,10 @@ export class DeskView {
         this.shownLines = cur.log.length;
         if (log) log.scrollTop = log.scrollHeight;
       }
-      // si hay pregunta para pedirle explicaciones, se ilumina
-      this.root.querySelector('.q-btn[data-id="papel"]:not(:disabled)')?.classList.add('q-hint');
+      // se abre el interrogatorio (si lo hay) y se ilumina
+      const qs = this.root.querySelector('.questions');
+      if (qs) qs.innerHTML = this.questionsHTML();
+      this.root.querySelector('.q-btn--interrogate:not(:disabled)')?.classList.add('q-hint');
     } else sfx.tick();
   }
 
