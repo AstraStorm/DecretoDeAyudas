@@ -10,6 +10,7 @@ import { artLabel } from '../engine/rules';
 import { MISSING_DOC_TYPES, type Verdict } from '../engine/types';
 import { closedHTML, DOC_ICON, esc, giftSVG, lookKey, paperHTML, portraitSVG, queueFigureSVG, rich } from './paper';
 import type { Look } from '../engine/types';
+import type { Task } from '../engine/tasks';
 import { voices } from './voice';
 import { music } from './music';
 import { chatterLine, FIGHTS } from '../data/chatter';
@@ -48,6 +49,21 @@ const CLAVEL = `<svg class="clavel" viewBox="0 0 40 40" aria-hidden="true"><path
 
 /** ¿Hay frases nuevas de la persona desde la última vez? (entonces vuelve a hablar) */
 const newSpokenLines = (cur: { log: { who: string }[] } | undefined, shown: number) => !!cur && cur.log.slice(shown).some((l) => l.who === 'p');
+
+/** Dibujo de cada objeto que le dan para otra persona. */
+function itemSVG(t: Task): string {
+  const it = t.item ?? '';
+  const body =
+    t.kind === 'mafia-deliver' ? '<rect x="6" y="14" width="58" height="40" rx="2" fill="#a0784a" stroke="#6a4a2a" stroke-width="2"/><rect x="6" y="30" width="58" height="8" fill="#c9a26a"/><rect x="31" y="14" width="8" height="40" fill="#c9a26a"/><circle cx="56" cy="22" r="5" fill="#8b0a1e"/>'
+    : /medicinas/.test(it) ? '<path d="M14 20 L56 20 L60 58 L10 58Z" fill="#f4f4f0" stroke="#999" stroke-width="2"/><path d="M24 20 Q35 4 46 20" fill="none" stroke="#999" stroke-width="2.4"/><rect x="31" y="30" width="8" height="20" fill="#2f8f4a"/><rect x="25" y="36" width="20" height="8" fill="#2f8f4a"/>'
+    : /llaves/.test(it) ? '<circle cx="24" cy="30" r="11" fill="none" stroke="#c9a227" stroke-width="5"/><path d="M34 32 L60 32 M52 32 L52 40 M58 32 L58 38" stroke="#c9a227" stroke-width="5"/><circle cx="16" cy="48" r="7" fill="#2f4a8a"/>'
+    : /táper/.test(it) ? '<rect x="8" y="24" width="54" height="30" rx="6" fill="rgba(240,240,235,0.85)" stroke="#aaa" stroke-width="2"/><rect x="6" y="18" width="58" height="9" rx="3" fill="#3a7ac8"/><ellipse cx="35" cy="42" rx="20" ry="8" fill="#8a5a2a"/>'
+    : /fotos|carta/.test(it) ? '<rect x="6" y="16" width="58" height="38" fill="#f4ecd8" stroke="#bba67a" stroke-width="2"/><path d="M6 16 L35 38 L64 16" fill="none" stroke="#bba67a" stroke-width="2"/>'
+    : /móvil/.test(it) ? '<rect x="22" y="6" width="26" height="52" rx="5" fill="#1d1d1f"/><rect x="25" y="11" width="20" height="40" fill="#4a6a8a"/><path d="M27 14 L41 40 M35 12 L30 30" stroke="#fff" stroke-width="1.2"/>'
+    : /rosco/.test(it) ? '<ellipse cx="35" cy="34" rx="28" ry="18" fill="#d9a05a"/><ellipse cx="35" cy="34" rx="12" ry="7" fill="#f4ecd8"/><circle cx="22" cy="28" r="3" fill="#c8102e"/><circle cx="46" cy="30" r="3" fill="#2f8f4a"/><circle cx="40" cy="44" r="3" fill="#e0a000"/>'
+    : '<rect x="10" y="22" width="40" height="24" rx="4" fill="#f4f4f0" stroke="#999" stroke-width="2"/><path d="M50 34 Q60 34 62 48" stroke="#333" stroke-width="3" fill="none"/>';
+  return `<svg viewBox="0 0 70 62" class="item__svg" aria-hidden="true">${body}</svg>`;
+}
 
 /** Preguntas de interrogatorio: piden explicaciones por un papel raro. */
 const INTERROGATE = new Set(['papel', 'tipex']);
@@ -133,6 +149,8 @@ export class DeskView {
 
   constructor(private readonly root: HTMLElement, private readonly s: GameState, private readonly onDayEnd: () => void, private readonly onMenu: () => void) {
     this.bookTab = DAYS[s.day].decree;
+    // al reanudar, lo que ya estaba en la mesa no vuelve a entrar por la ranura
+    for (const t of drawer(s)) this.knownItems.add(t.id);
     if (s.current?.stamped) { this.ensureFineDoc(); this.ensureResolutionDoc(); }
     // al reanudar una partida, lo que ya estaba en pantalla no se vuelve a animar
     if (s.current) {
@@ -251,7 +269,6 @@ export class DeskView {
               const who = APPLICANTS[appointmentById(m.to).applicant].name;
               return `<span class="mafia-chip" title="Nota de la Familia">🌹 ${m.kind === 'mafia-yes' ? 'SÍ al del clavel' : m.kind === 'mafia-no' ? `Denegar a ${esc(who)}` : 'Paquete → el del clavel'}</span>`;
             })()}
-            ${drawer(s).length ? `<span class="tray__sep">cajón:</span>${drawer(s).map((t) => `<button type="button" class="tray__doc drawer-item ${t.kind === 'deliver' ? '' : 'drawer-item--mafia'}" data-act="give-item" data-id="${t.id}" title="Pulse para entregárselo a quien está en la ventanilla">${t.kind === 'deliver' ? '🎁' : '📦'} <span>${esc(t.item ?? '')} → ${t.kind === 'deliver' ? esc(APPLICANTS[appointmentById(t.to).applicant].name.split(' ')[0]) : 'el del clavel'}</span></button>`).join('')}` : ''}
             ${day.deskDocs.length ? `<span class="tray__sep">mesa:</span>${day.deskDocs.map((id) => this.trayItem(id)).join('')}` : ''}
           </div>
           ${this.printerHTML()}
@@ -259,6 +276,7 @@ export class DeskView {
           ${this.inspecting ? '<div class="inspect-hint">Pulse dos datos para compararlos: números, nombres, la foto con la cara de la persona, la validez con el calendario. El típex y los sellos, con uno basta.</div>' : ''}
           <div class="surface">
             ${Object.keys(cur?.open ?? {}).map((id) => this.docHTML(id)).join('')}
+            ${drawer(s).map((t, k) => this.itemHTML(t, k)).join('')}
             ${!cur ? '<div class="surface__hint">Mesa vacía. Huele a café de máquina.</div>' : ''}
             ${cur && Object.entries(cur.open).some(([id, p]) => p.folded && !this.read.has(`${cur.appointment}:${id}`)) ? '<div class="surface__tip">👆 Haga clic en un papel para abrirlo · arrástrelo para moverlo</div>' : ''}
           </div>
@@ -281,6 +299,7 @@ export class DeskView {
     this.flipBook = false;
     this.newGift = false;
     this.scheduleDelivery();
+    this.landItems();
     this.cursor = this.root.querySelector('.stamp-cursor');
     if (this.cursor) this.cursor.style.transform = `translate(${this.pointer.x - 32}px, ${this.pointer.y - 70}px)`;
     const log = this.root.querySelector('.dialog');
@@ -1050,6 +1069,91 @@ export class DeskView {
     } else sfx.tick();
   }
 
+  /** Objetos que le han dado para otra persona: están en la mesa hasta que se los entregue. */
+  private knownItems = new Set<string>();
+
+  private itemHTML(t: Task, k: number): string {
+    const p = this.s.itemPos?.[t.id];
+    const fresh = !this.knownItems.has(t.id);
+    const to = t.kind === 'deliver' ? `Para ${APPLICANTS[appointmentById(t.to).applicant].name.split(' ')[0]}` : 'Para el del clavel';
+    const pos = p ? `left:${p.x}px;top:${p.y}px` : `right:${14 + (k % 2) * 120}px;top:${70 + Math.floor(k / 2) * 130}px`;
+    return `<div class="doc item ${t.kind === 'deliver' ? '' : 'item--mafia'} ${fresh ? 'from-slot' : ''}" data-item="${t.id}" style="${pos};z-index:${40 + k}" title="Arrástrelo a la ventanilla cuando llegue esa persona (o haga clic)">
+      ${itemSVG(t)}<span class="item__tag">${esc(to)}</span></div>`;
+  }
+
+  /** El objeto llega por la ranura la primera vez que se ve. */
+  private landItems(): void {
+    for (const el of this.root.querySelectorAll<HTMLElement>('.doc.item.from-slot')) {
+      this.knownItems.add(el.dataset.item!);
+      this.flyFromSlot(el);
+    }
+  }
+
+  /** Intenta dárselo a quien está en la ventanilla. */
+  private deliverItem(id: string, el: HTMLElement): boolean {
+    if (!giveItem(this.s, id)) {
+      sfx.buzz();
+      const cur = this.s.current;
+      const line = cur ? 'Eso no es para esta persona. Guárdelo para quien corresponda.' : 'No hay nadie en la ventanilla.';
+      cur?.log.push({ who: 'sys', text: line });
+      el.classList.add('shake-no');
+      setTimeout(() => this.render(), 450);
+      return false;
+    }
+    // vuela por la ranura
+    const slot = this.root.querySelector<HTMLElement>('.window__slot');
+    if (slot && !reducedMotion()) {
+      const ghost = el.cloneNode(true) as HTMLElement;
+      const r = el.getBoundingClientRect(), t = slot.getBoundingClientRect();
+      ghost.classList.add('flying');
+      Object.assign(ghost.style, { left: `${r.left}px`, top: `${r.top}px`, right: 'auto' });
+      document.body.append(ghost);
+      ghost.animate([{ transform: 'none' }, { transform: `translate(${t.left + t.width / 2 - r.left - r.width / 2}px, ${t.top - r.top - r.height / 2}px) scale(0.3, 0.05)`, opacity: 0.6 }], { duration: 650, easing: 'cubic-bezier(0.5, 0, 0.7, 0.4)' }).onfinish = () => ghost.remove();
+    }
+    sfx.slide();
+    setTimeout(() => sfx.good(), 300);
+    delete this.s.itemPos?.[id];
+    save(this.s);
+    this.render();
+    return true;
+  }
+
+  /** Arrastrar un objeto por la mesa; soltarlo en la ventanilla es entregarlo. */
+  private dragItem(e: PointerEvent, el: HTMLElement): void {
+    const id = el.dataset.item!;
+    const surf = this.root.querySelector('.surface') as HTMLElement;
+    const sr = surf.getBoundingClientRect(), er = el.getBoundingClientRect();
+    const ox = er.left - sr.left, oy = er.top - sr.top, sx = e.clientX, sy = e.clientY;
+    const win = this.root.querySelector<HTMLElement>('[data-window]');
+    const overWindow = (ev: PointerEvent) => { const r = win?.getBoundingClientRect(); return !!r && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom; };
+    el.setPointerCapture(e.pointerId);
+    el.classList.add('dragging');
+    this.root.classList.add('handing');
+    sfx.paper();
+    let x = ox, y = oy;
+    const move = (ev: PointerEvent) => {
+      x = Math.max(-900, Math.min(surf.clientWidth - 60, ox + ev.clientX - sx));
+      y = Math.max(0, Math.min(surf.clientHeight - 60, oy + ev.clientY - sy));
+      Object.assign(el.style, { left: `${x}px`, top: `${y}px`, right: 'auto' });
+      win?.classList.toggle('return-over', overWindow(ev));
+    };
+    const up = (ev: PointerEvent) => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.classList.remove('dragging');
+      this.root.classList.remove('handing');
+      win?.classList.remove('return-over');
+      const clicked = Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5;
+      if (clicked || overWindow(ev)) { this.deliverItem(id, el); return; }
+      (this.s.itemPos ??= {})[id] = { x: Math.max(6, x), y };
+      sfx.tap();
+      save(this.s);
+      this.render();
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  }
+
   /** Corta lo que esté diciendo la persona: voz, máquina de escribir y boca. */
   private hushPerson(): void {
     voices.stop();
@@ -1228,6 +1332,8 @@ export class DeskView {
   private onPointerDown(e: PointerEvent): void {
     if (this.holding) { this.cursor?.classList.add('press'); return; }
     if (this.inspecting && (e.target as HTMLElement).closest('[data-k]')) return;
+    const item = (e.target as HTMLElement).closest<HTMLElement>('.doc.item');
+    if (item) return this.dragItem(e, item);
     const el = (e.target as HTMLElement).closest<HTMLElement>('.doc');
     if (!el || (e.target as HTMLElement).closest('button')) return;
     const id = el.dataset.doc!;

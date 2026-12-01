@@ -110,6 +110,8 @@ export interface GameState {
   tasks?: Task[];
   /** Encargos rechazados a la Familia (a la segunda, se acabó). */
   mafiaRefused?: number;
+  /** Dónde ha dejado en la mesa los objetos que le han dado para otros. */
+  itemPos?: Record<string, { x: number; y: number }>;
 }
 
 const applicantOf = (appt: string) => appointmentById(appt)?.applicant ?? '';
