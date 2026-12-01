@@ -3,13 +3,14 @@
 import { APPLICANTS, DAYS, DOCS } from '../data/cases';
 import { ARTICLES, DECREES, DECREE_ORDER } from '../data/decrees';
 import {
-  appointmentById, ask, callNext, dayAppointments, evaluationContext, setMissingDoc, setVerdict,
+  appointmentById, ask, bribeOf, callNext, dayAppointments, evaluationContext, finesOfDay, isEndless, setBribe, setMissingDoc, setVerdict,
   signatureFree, stamp, stampProblems, toggleArticle, variantOf, save, type GameState,
 } from '../engine/state';
+import { artLabel } from '../engine/rules';
 import { MISSING_DOC_TYPES, type Verdict } from '../engine/types';
-import { closedHTML, DOC_ICON, esc, paperHTML, portraitSVG, queueFigureSVG, rich } from './paper';
-import { QUEUE_CHATTER } from '../data/story';
+import { closedHTML, DOC_ICON, esc, giftSVG, paperHTML, portraitSVG, queueFigureSVG, rich } from './paper';
 import type { Look } from '../engine/types';
+import { voices } from './voice';
 import { inkBurst, shake, typewrite } from './juice';
 import { reducedMotion, sfx, voicePitch } from './sfx';
 import { Tutorial, tutorialDone } from './tutorial';
@@ -40,9 +41,41 @@ function specks(seed: string): string {
 
 const INK: Record<Verdict, string> = { SI: '#2f6b3a', NO: '#b3261e', PROV: '#b9821a' };
 
+/** Marca del sello: aro con el nombre de la oficina, palabra grande y fecha, con tinta desigual. */
+function stampMark(word: string, color: string, date: string, seed: string): string {
+  const f = `ink-${seed.replace(/\W/g, '')}`;
+  let h = 0;
+  for (const ch of seed) h = (h * 31 + ch.charCodeAt(0)) % 997;
+  return `<svg viewBox="0 0 240 150" class="stamp-svg" aria-hidden="true">
+    <defs>
+      <filter id="${f}" x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="${h}" result="n"/>
+        <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.55" result="m"/>
+        <feComposite in="SourceGraphic" in2="m" operator="in"/>
+      </filter>
+      <path id="${f}-arc" d="M30 75 A90 60 0 0 1 210 75"/>
+      <path id="${f}-arc2" d="M38 82 A82 52 0 0 0 202 82"/>
+    </defs>
+    <g filter="url(#${f})" fill="${color}" stroke="${color}">
+      <ellipse cx="120" cy="75" rx="112" ry="70" fill="none" stroke-width="5"/>
+      <ellipse cx="120" cy="75" rx="100" ry="58" fill="none" stroke-width="1.6"/>
+      <text font-family="Courier New, monospace" font-weight="700" font-size="11" letter-spacing="2" stroke="none"><textPath href="#${f}-arc" startOffset="50%" text-anchor="middle">AYUNTAMIENTO DE VALDEMORA</textPath></text>
+      <text font-family="Courier New, monospace" font-weight="700" font-size="10" letter-spacing="2" stroke="none"><textPath href="#${f}-arc2" startOffset="50%" text-anchor="middle">VENTANILLA 4 · AYUDAS</textPath></text>
+      <rect x="22" y="56" width="196" height="40" fill="none" stroke-width="3.5"/>
+      <text x="120" y="86" text-anchor="middle" font-family="Courier New, monospace" font-weight="900" font-size="${word.length > 9 ? 25 : 30}" letter-spacing="2" stroke="none">${word}</text>
+      <text x="120" y="112" text-anchor="middle" font-family="Courier New, monospace" font-weight="700" font-size="11" stroke="none">${date}</text>
+    </g>
+  </svg>`;
+}
+
 export class DeskView {
   private bookTab: string;
-  private bookScroll = 0;
+  private bookPage = 0;
+  private flipDir: 'next' | 'prev' = 'next';
+  /** Multa recién impresa (para animar la impresora). */
+  private justPrinted = '';
+  /** Regalo nuevo para la pared (vuela desde la persona). */
+  private newGift = false;
   private stampFlash = false;
   /** Animaciones que solo deben verse una vez. */
   private shownAppt = '';
@@ -70,6 +103,7 @@ export class DeskView {
 
   constructor(private readonly root: HTMLElement, private readonly s: GameState, private readonly onDayEnd: () => void, private readonly onMenu: () => void) {
     this.bookTab = DAYS[s.day].decree;
+    if (s.current?.stamped) this.ensureFineDoc();
     // al reanudar una partida, lo que ya estaba en pantalla no se vuelve a animar
     if (s.current) {
       this.shownAppt = s.current.appointment;
@@ -99,8 +133,6 @@ export class DeskView {
 
   render(): void {
     const s = this.s;
-    const book = this.root.querySelector('.book__page');
-    if (book) this.bookScroll = book.scrollTop;
     const day = DAYS[s.day];
     const list = dayAppointments(s.day);
     const cur = s.current;
@@ -123,16 +155,20 @@ export class DeskView {
       <div class="flicker" aria-hidden="true"></div>
       <header class="topbar">
         <div class="brand">DECRETO DE MAÑANA</div>
-        <div class="tb-item">Día ${s.day} · ${esc(day.dateLabel)}</div>
+        <div class="tb-item">${isEndless(s) ? '<b class="tb-endless">∞</b> ' : ''}Día ${s.day} · ${esc(day.dateLabel)}</div>
         <div class="tb-item">Vigente: <b>${esc(DECREES[day.decree].id.replace('D', 'Decreto '))}</b></div>
         <div class="tb-item ${signatureFree(s) ? '' : 'used'}" title="Una firma personal al día para los provisionales">✒ Firma personal: <b>${signatureFree(s) ? 'disponible' : 'gastada'}</b></div>
         <div class="tb-item">Cola: ${Math.min(turn, list.length)}/${list.length}</div>
+        <button class="tb-btn" data-act="voices" type="button" title="Voces (V)" ${voices.available() ? '' : 'disabled'}>${voices.isOn() ? '🗣' : '🤐'}</button>
         <button class="tb-btn" data-act="mute" type="button" title="Sonido (M)">${sfx.isMuted() ? '🔇' : '🔊'}</button>
         <button class="tb-btn" data-act="menu" type="button">Menú</button>
       </header>
       <main class="office ${this.holding ? 'holding' : ''}">
         ${this.queueHTML(entering)}
         <section class="counter">
+          <div class="wall" aria-label="Pared de la garita">
+            ${s.wall.length ? s.wall.map((w, i) => `<figure class="gift ${this.newGift && i === s.wall.length - 1 ? 'gift--new' : ''}" style="--r:${(((i * 37) % 11) - 5) * 1.3}deg" title="${esc(w.label)}"><i class="gift__pin"></i>${giftSVG(w.kind)}</figure>`).join('') : '<span class="wall__empty">Pared de la garita · aquí se cuelga lo que le regalen</span>'}
+          </div>
           <div class="window">
             <div class="window__top">
               <div class="window__turn ${entering ? 'flash' : ''}">TURNO <b>${String(turn).padStart(2, '0')}</b></div>
@@ -149,7 +185,7 @@ export class DeskView {
               ? cur.log.map((l, i) => {
                   const fresh = i >= firstNew;
                   const d = fresh ? baseDelay + lineK++ * LINE_STAGGER : 0;
-                  return `<p class="say say--${l.who} ${fresh ? 'new' : ''}" style="${fresh ? `animation-delay:${d.toFixed(2)}s` : ''}">${esc(l.text)}</p>`;
+                  return `<p class="say say--${l.who} ${fresh ? 'new' : ''}" style="${fresh ? `animation-delay:${d.toFixed(2)}s` : ''}" data-text="${esc(l.text)}">${esc(l.text)}</p>`;
                 }).join('')
               : `<p class="say say--sys">${esc(day.morning[0])}</p>`}
           </div>
@@ -166,6 +202,7 @@ export class DeskView {
             ${cur && this.delivered().length < cur.docs.length ? '<span class="tray__wait">entregando papeles…</span>' : ''}
             ${day.deskDocs.length ? `<span class="tray__sep">mesa:</span>${day.deskDocs.map((id) => this.trayItem(id)).join('')}` : ''}
           </div>
+          ${this.printerHTML()}
           <div class="surface">
             ${Object.keys(cur?.open ?? {}).map((id) => this.docHTML(id)).join('')}
             ${!cur ? '<div class="surface__hint">Mesa vacía. Huele a café de máquina.</div>' : ''}
@@ -174,15 +211,12 @@ export class DeskView {
         </section>
 
         <aside class="book" aria-label="Libro de decretos">
-          <div class="book__tabs">
-            ${DECREE_ORDER.filter((id) => DECREES[id].day <= s.day).map((id) => `<button type="button" class="book__tab ${this.bookTab === id ? 'on' : ''}" data-act="tab" data-id="${id}">${id}${id === day.decree ? ' ★' : ''}</button>`).join('')}
-          </div>
-          <div class="book__page ${this.flipBook ? 'flip' : ''}">${this.decreePage(this.bookTab)}</div>
+          ${this.bookHTML()}
         </aside>
 
         <section class="resolve">${this.resolvePanel()}</section>
       </main>
-      ${this.holding ? '<div class="stamp-cursor" aria-hidden="true"><div class="stamp-cursor__handle"></div><div class="stamp-cursor__base"></div></div>' : ''}`;
+      ${this.holding ? `<div class="stamp-cursor" aria-hidden="true" style="--ink:${INK[cur?.verdict ?? 'NO']}"><div class="stamp-cursor__handle"></div><div class="stamp-cursor__base"></div></div>` : ''}`;
 
     if (entering) { sfx.ding(); sfx.steps(4, 0.16); }
     this.justOpened = '';
@@ -190,11 +224,10 @@ export class DeskView {
     this.popVerdict = '';
     this.justAttached = '';
     this.flipBook = false;
+    this.newGift = false;
     this.scheduleDelivery();
     this.cursor = this.root.querySelector('.stamp-cursor');
     if (this.cursor) this.cursor.style.transform = `translate(${this.pointer.x - 32}px, ${this.pointer.y - 70}px)`;
-    const page = this.root.querySelector('.book__page');
-    if (page) page.scrollTop = this.bookScroll;
     const log = this.root.querySelector('.dialog');
     if (log) {
       log.scrollTop = log.scrollHeight;
@@ -205,6 +238,7 @@ export class DeskView {
       log.querySelectorAll<HTMLElement>('.say.new').forEach((el) => {
         const delay = parseFloat(el.style.animationDelay || '0') * 1000;
         const who = el.classList.contains('say--p') ? 'p' : el.classList.contains('say--f') ? 'f' : 'sys';
+        if (who === 'p' && applicant) setTimeout(() => el.isConnected && voices.say(el.dataset.text ?? '', applicant), delay);
         typewrite(el, delay, LINE_STAGGER * 1000 - 120, (i, ch) => {
           if (who === 'p' && i % 3 === 1 && /\p{L}/u.test(ch)) sfx.blip(pitch);
           else if (who === 'f' && i % 2 === 0 && ch !== ' ') sfx.type();
@@ -221,6 +255,8 @@ export class DeskView {
       const p = this.root.querySelector('[data-person]');
       if (p) setTimeout(() => p.classList.add('react'), 220);
       if (cur!.stamped === 'SI') setTimeout(() => sfx.good(), 260);
+      if (this.justPrinted) this.printOut();
+      if (this.newGift) this.giftToWall();
     }
     // la boca se mueve mientras salen sus frases
     const person = this.root.querySelector<HTMLElement>('[data-person]');
@@ -242,7 +278,12 @@ export class DeskView {
     const owner = cur.docs.includes(id) ? APPLICANTS[a.applicant] : undefined;
     const anim = this.justArrived === id ? 'from-slot' : this.justOpened === id ? 'drop-in' : '';
     const unread = p.folded && !this.read.has(`${cur.appointment}:${id}`);
-    return `<div class="doc ${p.folded ? 'doc--folded' : ''} ${unread ? 'unread' : ''} ${anim}" data-doc="${id}" style="left:${p.x}px;top:${p.y}px;z-index:${p.z}" title="${p.folded ? 'Clic para abrir · arrastre para mover' : 'Arrastre para mover'}">${p.folded ? '' : `<button type="button" class="doc__close" data-act="close-doc" data-id="${id}" aria-label="Doblar" title="Doblar">×</button>`}${p.folded ? closedHTML(DOCS[id], owner) : paperHTML(DOCS[id], owner)}</div>`;
+    const d = DOCS[id];
+    const bribe = d.type === 'sobre' && !p.folded && !cur.stamped
+      ? cur.bribe ? `<div class="bribe-done">${cur.bribe === 'kept' ? '💰 En su bolsillo' : '↩ Devuelto'}</div>`
+      : `<div class="bribe-actions"><button type="button" class="bribe-btn bribe-btn--keep" data-act="bribe" data-id="kept">Quedármelo</button><button type="button" class="bribe-btn" data-act="bribe" data-id="returned">Devolverlo</button></div>`
+      : '';
+    return `<div class="doc ${p.folded ? 'doc--folded' : ''} ${unread ? 'unread' : ''} ${anim} ${d.type === 'multa' && this.justPrinted === id ? 'printing' : ''}" data-doc="${id}" style="left:${p.x}px;top:${p.y}px;z-index:${p.z}" title="${p.folded ? 'Clic para abrir · arrastre para mover' : 'Arrastre para mover'}">${p.folded ? '' : `<button type="button" class="doc__close" data-act="close-doc" data-id="${id}" aria-label="Doblar" title="Doblar">×</button>`}${p.folded ? closedHTML(d, owner) : paperHTML(d, owner)}${bribe}</div>`;
   }
 
   /** Llega un papel: se añade a la bandeja y a la mesa sin redibujar la garita (no corta el diálogo). */
@@ -281,12 +322,14 @@ export class DeskView {
     document.body.append(ghost);
     slot.classList.remove('busy'); void slot.offsetWidth; slot.classList.add('busy');
     const dx = s.left + s.width / 2 - (t.left + t.width / 2), dy = s.top + s.height / 2 - (t.top + t.height / 2);
+    // primero asoma por la ranura (de canto), luego sale empujado y cae en la mesa
     const anim = ghost.animate([
-      { transform: `translate(${dx}px, ${dy}px) scale(0.3, 0.05)`, opacity: 0 },
-      { transform: `translate(${dx}px, ${dy + 30}px) scale(0.5) rotate(-8deg)`, opacity: 1, offset: 0.2 },
-      { transform: `translate(${dx * 0.4}px, ${dy * 0.4 - 50}px) scale(1.12) rotate(${8 + Math.random() * 10}deg)`, offset: 0.6 },
+      { transform: `translate(${dx}px, ${dy - 6}px) scale(0.42, 0.02)`, opacity: 1, offset: 0 },
+      { transform: `translate(${dx}px, ${dy + 4}px) scale(0.42, 0.18)`, offset: 0.18 },
+      { transform: `translate(${dx}px, ${dy + 18}px) scale(0.46, 0.46) rotate(-4deg)`, offset: 0.36 },
+      { transform: `translate(${dx * 0.45}px, ${dy * 0.45 - 40}px) scale(1.1) rotate(${6 + Math.random() * 10}deg)`, offset: 0.7 },
       { transform: 'none', opacity: 1 },
-    ], { duration: 720, easing: 'cubic-bezier(0.3, 0.7, 0.4, 1)' });
+    ], { duration: 1050, easing: 'cubic-bezier(0.35, 0.6, 0.4, 1)' });
     anim.onfinish = () => {
       ghost.remove();
       el.classList.remove('from-slot');
@@ -301,7 +344,7 @@ export class DeskView {
     const list = dayAppointments(s.day);
     const startedToday = !!s.current || s.records.some((r) => r.day === s.day);
     const ahead = list.slice(startedToday ? s.queue + 1 : 0);
-    const extras = 6 - s.day; // la cola «baja»: el plan funciona
+    const extras = Math.max(2, 6 - Math.min(s.day, 4)); // la cola «baja»: el plan funciona
     const people: { look: Look; seed: string; name?: string }[] = ahead.map((a) => ({ look: APPLICANTS[a.applicant].look, seed: a.id, name: APPLICANTS[a.applicant].name }));
     const SK = ['#f0c7a6', '#c99a73', '#8a5a3c', '#e3b796', '#6b4430', '#d9a982'];
     const SH = ['#5a6b7a', '#7a4a4a', '#3c5a3c', '#8a7a5a', '#4a4a6a', '#9a6a3a'];
@@ -330,7 +373,7 @@ export class DeskView {
         this.chatterTimer = 0;
         if (!this.root.isConnected) return;
         const figs = [...this.root.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in)')];
-        const lines = QUEUE_CHATTER[this.s.day];
+        const lines = DAYS[this.s.day].chatter;
         if (figs.length && !this.root.querySelector('.qbubble')) {
           const f = figs[Math.floor(Math.random() * figs.length)];
           const b = document.createElement('div');
@@ -386,26 +429,136 @@ export class DeskView {
     }, wait);
   }
 
-  private decreePage(id: string): string {
+  /** Páginas del libro: índice del decreto, un artículo por página y la guía de documentos. */
+  private bookPages(id: string): string[] {
+    return ['index', ...DECREES[id].articles, 'guia'];
+  }
+
+  private bookHTML(): string {
+    const s = this.s;
+    const today = DAYS[s.day].decree;
+    const pages = this.bookPages(this.bookTab);
+    this.bookPage = Math.min(this.bookPage, pages.length - 1);
+    const tabs = DECREE_ORDER.filter((id) => DECREES[id].day <= s.day).slice(-6);
+    return `
+      <div class="book__tabs">${tabs.map((id) => `<button type="button" class="book__tab ${this.bookTab === id ? 'on' : ''}" data-act="tab" data-id="${id}">${id}${id === today ? ' ★' : ''}</button>`).join('')}</div>
+      <div class="book__spread">
+        <div class="book__page ${this.flipBook ? `flip flip--${this.flipDir}` : ''}">${this.bookPageHTML(this.bookTab, pages[this.bookPage])}</div>
+        <div class="book__edge" aria-hidden="true"></div>
+      </div>
+      <div class="book__nav">
+        <button type="button" class="book__arrow" data-act="page" data-id="prev" ${this.bookPage === 0 ? 'disabled' : ''} aria-label="Página anterior">◀</button>
+        <div class="book__dots">${pages.map((pg, i) => `<button type="button" class="book__dot ${i === this.bookPage ? 'on' : ''} ${pg !== 'index' && pg !== 'guia' && DECREES[this.bookTab].changed.includes(pg) ? 'new' : ''}" data-act="page" data-id="${i}" title="${pg === 'index' ? 'Índice' : pg === 'guia' ? 'Guía de documentos' : `Art. ${ARTICLES[pg].num}`}">${pg === 'index' ? '≡' : pg === 'guia' ? '?' : ARTICLES[pg].num}</button>`).join('')}</div>
+        <button type="button" class="book__arrow" data-act="page" data-id="next" ${this.bookPage >= pages.length - 1 ? 'disabled' : ''} aria-label="Página siguiente">▶</button>
+      </div>`;
+  }
+
+  private bookPageHTML(id: string, page: string): string {
     const d = DECREES[id];
     const s = this.s;
     const cur = s.current;
     const ctxDecree = cur ? evaluationContext(s).decree : DAYS[s.day].decree;
+    const badge = id === DAYS[s.day].decree ? '<div class="dec__badge">VIGENTE HOY</div>' : id === ctxDecree ? '<div class="dec__badge dec__badge--old">DECRETO DE LA FIRMA</div>' : '<div class="dec__badge dec__badge--old">HISTÓRICO</div>';
+    if (page === 'index') {
+      return `
+        <div class="page__run">BOLETÍN MUNICIPAL DE VALDEMORA</div>
+        <h2 class="dec__title">${esc(d.title)}</h2>
+        ${badge}
+        ${d.preamble ? `<p class="dec__pre">${esc(d.preamble)}</p>` : ''}
+        ${d.circular ? `<p class="dec__circ">${esc(d.circular)}</p>` : ''}
+        <ol class="dec__index">${d.articles.map((aid, i) => `<li><button type="button" data-act="page" data-id="${i + 1}"><b>Art. ${ARTICLES[aid].num}</b> ${esc(ARTICLES[aid].title)} ${d.changed.includes(aid) ? '<span class="art__new">NUEVO</span>' : ''}<i>pág. ${i + 2}</i></button></li>`).join('')}
+          <li><button type="button" data-act="page" data-id="${d.articles.length + 1}"><b>Guía</b> Cómo reconocer un papel falso<i>pág. ${d.articles.length + 2}</i></button></li></ol>
+        <div class="page__num">1</div>`;
+    }
+    if (page === 'guia') {
+      return `
+        <div class="page__run">ANEXO · USO INTERNO</div>
+        <h2 class="dec__title">Guía de documentos</h2>
+        <p class="dec__pre">Un papel falso, caducado o que no cuadra se deniega por el <b>artículo 1</b>, venga de quien venga.</p>
+        <ul class="guide">
+          <li><b>VALIDEZ</b> del DNI o de la tarjeta: la fecha no puede haber pasado.</li>
+          <li><b>FOTO</b>: tiene que ser la persona que tiene delante. Compare cara, pelo y gafas.</li>
+          <li><b>NÚMERO</b> de documento: el mismo en la identidad, la nómina y el padrón.</li>
+          <li><b>NOMBRE</b> de la nómina: el de la persona que solicita, no el del cuñado.</li>
+          <li><b>TÍPEX</b> sobre una cantidad: el importe está manipulado.</li>
+          <li><b>PADRÓN</b> sin firma ni sello del Ayuntamiento: no es oficial.</li>
+          <li>Las <b>fichas internas</b> («origen: Marruecos (?)») y las <b>cartas</b> no acreditan nada.</li>
+          <li><b>Nacionalidad</b> (ESP, MAR, ECU…) y <b>lugar de nacimiento</b> no son lo mismo: miren el decreto del día.</li>
+        </ul>
+        <div class="guide__sample">${paperHTML(DOCS['paquita-dni'] ?? Object.values(DOCS).find((x) => x.type === 'dni')!, APPLICANTS.paquita)}</div>
+        <div class="page__num">${d.articles.length + 2}</div>`;
+    }
+    const art = ARTICLES[page];
+    const on = cur?.attached.includes(page);
+    const changed = d.changed.includes(page);
     return `
-      <h2 class="dec__title">${esc(d.title)}</h2>
-      ${id === DAYS[s.day].decree ? '<div class="dec__badge">VIGENTE HOY</div>' : id === ctxDecree ? '<div class="dec__badge dec__badge--old">DECRETO DE LA FIRMA</div>' : '<div class="dec__badge dec__badge--old">HISTÓRICO</div>'}
-      ${d.preamble ? `<p class="dec__pre">${esc(d.preamble)}</p>` : ''}
-      ${d.circular ? `<p class="dec__circ">Circular: ${esc(d.circular)}</p>` : ''}
-      ${d.articles.map((aid) => {
-        const art = ARTICLES[aid];
-        const on = cur?.attached.includes(aid);
-        const changed = d.changed.includes(aid);
-        return `<article class="art ${on ? 'attached' : ''} ${changed ? 'changed' : ''}" draggable="${cur && !cur.stamped ? 'true' : 'false'}" data-art="${aid}">
-          <div class="art__head"><b>Art. ${art.num}.</b> ${esc(art.title)} ${changed ? '<span class="art__new">NUEVO HOY</span>' : ''}</div>
-          <p class="art__text">${rich(art.text)}</p>
-          ${cur && !cur.stamped ? `<button type="button" class="art__btn" data-act="attach" data-id="${aid}">${on ? '✓ Adjuntado (quitar)' : '📎 Adjuntar al expediente'}</button>` : ''}
-        </article>`;
-      }).join('')}`;
+      <div class="page__run">${esc(d.title)}</div>
+      ${badge}
+      <article class="art art--page ${on ? 'attached' : ''} ${changed ? 'changed' : ''}" draggable="${cur && !cur.stamped ? 'true' : 'false'}" data-art="${page}">
+        <div class="art__num">Artículo ${art.num}</div>
+        <div class="art__head">${esc(art.title)} ${changed ? '<span class="art__new">NUEVO HOY</span>' : ''}</div>
+        <p class="art__text">${rich(art.text)}</p>
+        ${cur && !cur.stamped ? `<button type="button" class="art__btn" data-act="attach" data-id="${page}">${on ? '✓ Adjuntado (quitar)' : '📎 Adjuntar al expediente'}</button>` : ''}
+        <small class="art__drag">${cur && !cur.stamped ? 'También puede arrastrar el artículo al expediente.' : ''}</small>
+      </article>
+      <div class="page__num">${d.articles.indexOf(page) + 2}</div>`;
+  }
+
+  // ------------------------------------------------------------ impresora de multas
+
+  private printerHTML(): string {
+    const fines = finesOfDay(this.s, this.s.day);
+    return `<div class="printer ${this.justPrinted ? 'busy' : ''}" title="Impresora de Auditoría: imprime un burofax cada vez que se equivoca">
+      <div class="printer__body"><i class="printer__led ${fines.length ? 'on' : ''}"></i><span>AUDITORÍA</span><b>${fines.length ? `${fines.length} aviso${fines.length > 1 ? 's' : ''}` : 'sin avisos'}</b></div>
+      <div class="printer__mouth"></div>
+    </div>`;
+  }
+
+  /** Crea el burofax de multa del expediente actual (si se equivocó). */
+  private ensureFineDoc(): string | null {
+    const s = this.s;
+    const cur = s.current;
+    if (!cur) return null;
+    const fine = finesOfDay(s, s.day).find((f) => f.appointment === cur.appointment);
+    if (!fine) return null;
+    const rec = s.records.find((r) => r.appointment === cur.appointment)!;
+    const id = `multa-${cur.appointment}`;
+    DOCS[id] = {
+      id, type: 'multa', title: fine.amount ? 'NOTIFICACIÓN DE SANCIÓN' : 'APERCIBIMIENTO',
+      lines: [
+        ['Expediente', cur.appointment.toUpperCase()],
+        ['', fine.message],
+        ...(rec.grade.articles.length ? [['Correspondía', rec.grade.articles.map(artLabel).join(', ')] as [string, string]] : []),
+        ['Sanción', fine.amount ? `${fine.amount} € (se descontarán esta noche)` : 'Primer aviso del día: sin multa'],
+      ],
+      footer: fine.amount ? 'Los siguientes errores de hoy costarán más.' : 'El siguiente error de hoy ya tendrá multa.',
+    };
+    return id;
+  }
+
+  /** La impresora suelta el burofax sobre la mesa. */
+  private printOut(): void {
+    const id = this.justPrinted;
+    this.justPrinted = '';
+    sfx.printer();
+    const el = this.root.querySelector<HTMLElement>(`.doc[data-doc="${id}"]`);
+    el?.addEventListener('animationend', () => el.classList.remove('printing'), { once: true });
+    this.root.querySelector('.printer')?.classList.remove('busy');
+  }
+
+  /** El regalo vuela de la persona a la pared. */
+  private giftToWall(): void {
+    const from = this.root.querySelector<HTMLElement>('[data-person]');
+    const to = this.root.querySelector<HTMLElement>('.gift--new');
+    if (!from || !to || reducedMotion()) return;
+    const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+    to.animate([
+      { transform: `translate(${a.left + a.width / 2 - (b.left + b.width / 2)}px, ${a.top + a.height / 2 - (b.top + b.height / 2)}px) scale(2.2) rotate(-12deg)`, opacity: 0 },
+      { opacity: 1, offset: 0.2 },
+      { transform: 'scale(1.3) rotate(6deg)', offset: 0.8 },
+      { transform: 'none' },
+    ], { duration: 1100, delay: 700, easing: 'cubic-bezier(0.3, 0.8, 0.4, 1)', fill: 'backwards' });
+    setTimeout(() => sfx.pin(), 1700);
   }
 
   private resolvePanel(): string {
@@ -426,9 +579,11 @@ export class DeskView {
     const sub = mode === 'closing' && ctx.prov
       ? `Cierre de pago provisional · firmado el día ${ctx.prov.day} con el ${ctx.decree.replace('D', 'Decreto ')} · pendiente: ${esc(MISSING_DOC_TYPES.find((m) => m.id === ctx.prov!.missingDoc)?.label ?? '')}`
       : 'Solicitud de ayuda al alquiler · 200 €';
-    const mark = cur.stamped && cur.stampAt
-      ? `<div class="stamp-mark stamp-mark--${cur.stamped}" style="left:${cur.stampAt.x}%;top:${cur.stampAt.y}%;--srot:${cur.stampAt.rot}deg">${STAMP_TEXT[mode][cur.stamped]}${specks(cur.appointment)}</div>`
-      : cur.stamped ? `<div class="stamp-mark stamp-mark--${cur.stamped}" style="left:80%;top:50%;--srot:-12deg">${STAMP_TEXT[mode][cur.stamped]}</div>` : '';
+    const date = DAYS[s.day].date.split('-').reverse().join('.');
+    const at = cur.stampAt ?? { x: 80, y: 50, rot: -12 };
+    const mark = cur.stamped
+      ? `<div class="stamp-mark stamp-mark--${cur.stamped}" style="left:${at.x}%;top:${at.y}%;--srot:${at.rot}deg">${stampMark(STAMP_TEXT[mode][cur.stamped], INK[cur.stamped], date, cur.appointment)}${specks(cur.appointment)}</div>`
+      : '';
     return `
       <div class="file ${this.holding ? 'file--target' : ''}" data-file>
         <div class="file__head">
@@ -455,10 +610,11 @@ export class DeskView {
             ${cur.stamped
               ? '<div class="stamp-stand"><div class="stamp-tool stamp-tool--rest"><div class="stamp-tool__handle"></div><div class="stamp-tool__base"></div></div></div><small class="stamp-hint">Sellado. Definitivo.</small>'
               : `<button type="button" class="stamp-stand ${locked ? 'locked' : 'ready'} ${justUnlocked ? 'unlocked-now' : ''} ${this.holding ? 'empty' : ''}" data-act="pick-stamp" ${locked ? 'disabled' : ''} aria-label="${locked ? 'Sello bloqueado' : this.holding ? 'Devolver el sello' : 'Coger el sello'}">
-                   ${this.holding ? '' : '<div class="stamp-tool"><div class="stamp-tool__handle"></div><div class="stamp-tool__base"></div></div>'}
+                   ${this.holding ? '' : `<div class="stamp-tool" style="--ink:${INK[cur.verdict ?? 'NO']}"><div class="stamp-tool__handle"></div><div class="stamp-tool__base"></div></div>`}
                    ${locked ? '<span class="stamp-lock">🔒</span>' : ''}
                  </button>
                  <small class="stamp-hint">${locked ? 'Sello bloqueado' : this.holding ? 'Haga clic en la hoja del expediente · Esc para soltar' : 'Pulse para coger el sello'}</small>
+                 ${bribeOf(s) && !cur.bribe ? `<div class="bribe-panel"><b>💰 Sobre con ${bribeOf(s)!.amount} €</b><button type="button" class="bribe-btn bribe-btn--keep" data-act="bribe" data-id="kept">Quedármelo</button><button type="button" class="bribe-btn" data-act="bribe" data-id="returned">Devolverlo</button></div>` : ''}
                  ${locked ? `<ul class="problems">${problems.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}`}
           </div>
         </div>
@@ -499,9 +655,20 @@ export class DeskView {
       rot: Math.round(Math.random() * 16 - 14),
     };
     this.holding = false;
-    if (stamp(this.s)) {
+    const wallBefore = this.s.wall.length;
+    const g = stamp(this.s);
+    if (g) {
       this.stampFlash = true;
       this.tutorial?.signal('stamped');
+      this.newGift = this.s.wall.length > wallBefore;
+      const fineId = g.result === 'error' ? this.ensureFineDoc() : null;
+      if (fineId) {
+        const surf = this.root.querySelector('.surface') as HTMLElement | null;
+        cur.open[fineId] = { x: Math.max(10, (surf?.clientWidth ?? 600) - 430), y: 6, z: this.topZ() + 5 };
+        this.read.add(`${cur.appointment}:${fineId}`);
+        this.justPrinted = fineId;
+        save(this.s);
+      }
     } else cur.stampAt = undefined;
   }
 
@@ -528,9 +695,27 @@ export class DeskView {
     switch (t.dataset.act) {
       case 'menu': sfx.click(); return this.onMenu();
       case 'mute': if (!sfx.toggleMute()) { sfx.click(); sfx.startHum(); } break;
+      case 'voices': voices.toggle(); sfx.click(); break;
+      case 'page': {
+        const n = this.bookPages(this.bookTab).length;
+        const to = id === 'prev' ? this.bookPage - 1 : id === 'next' ? this.bookPage + 1 : Number(id);
+        if (to < 0 || to >= n || to === this.bookPage) return;
+        this.flipDir = to > this.bookPage ? 'next' : 'prev';
+        this.bookPage = to;
+        this.flipBook = true;
+        sfx.flip();
+        break;
+      }
+      case 'bribe': {
+        const b = bribeOf(s);
+        if (!b) return;
+        setBribe(s, id as 'kept' | 'returned');
+        if (id === 'kept') { sfx.coin(); this.pocket(b.id); } else { sfx.paper(); this.returnToSlot(b.id); }
+        break;
+      }
       case 'next': return this.nextPerson();
       case 'ask': sfx.click(); ask(s, id); break;
-      case 'tab': if (this.bookTab !== id) { sfx.flip(); this.flipBook = true; } this.bookTab = id; this.bookScroll = 0; break;
+      case 'tab': if (this.bookTab !== id) { sfx.flip(); this.flipBook = true; this.flipDir = 'next'; } this.bookTab = id; this.bookPage = 0; break;
       case 'attach': {
         const on = !s.current?.attached.includes(id);
         toggleArticle(s, id);
@@ -547,6 +732,41 @@ export class DeskView {
     this.render();
   }
 
+  /** El sobre desaparece hacia abajo (al bolsillo). */
+  private pocket(id: string): void {
+    const el = this.root.querySelector<HTMLElement>(`.doc[data-doc="${id}"]`);
+    const cur = this.s.current!;
+    if (el && !reducedMotion()) {
+      const ghost = el.cloneNode(true) as HTMLElement;
+      ghost.querySelector('.bribe-actions')?.remove();
+      const r = el.getBoundingClientRect();
+      ghost.classList.add('flying');
+      Object.assign(ghost.style, { left: `${r.left}px`, top: `${r.top}px` });
+      document.body.append(ghost);
+      ghost.animate([{ transform: 'none' }, { transform: `translate(0, ${window.innerHeight - r.top}px) scale(0.4) rotate(30deg)`, opacity: 0.2 }], { duration: 600, easing: 'ease-in' }).onfinish = () => ghost.remove();
+    }
+    delete cur.open[id];
+    save(this.s);
+  }
+
+  /** El sobre vuelve por la ranura a su dueño. */
+  private returnToSlot(id: string): void {
+    const el = this.root.querySelector<HTMLElement>(`.doc[data-doc="${id}"]`);
+    const slot = this.root.querySelector<HTMLElement>('.window__slot');
+    const cur = this.s.current!;
+    if (el && slot && !reducedMotion()) {
+      const ghost = el.cloneNode(true) as HTMLElement;
+      ghost.querySelector('.bribe-actions')?.remove();
+      const r = el.getBoundingClientRect(), t = slot.getBoundingClientRect();
+      ghost.classList.add('flying');
+      Object.assign(ghost.style, { left: `${r.left}px`, top: `${r.top}px` });
+      document.body.append(ghost);
+      ghost.animate([{ transform: 'none' }, { transform: `translate(${t.left + t.width / 2 - r.left - r.width / 2}px, ${t.top - r.top - r.height / 2}px) scale(0.3, 0.05)`, opacity: 0.6 }], { duration: 650, easing: 'cubic-bezier(0.5, 0, 0.7, 0.4)' }).onfinish = () => ghost.remove();
+    }
+    delete cur.open[id];
+    save(this.s);
+  }
+
   /** La persona se va por el pasillo y entra la siguiente. */
   private nextPerson(): void {
     if (this.leaving) return;
@@ -560,6 +780,7 @@ export class DeskView {
     const person = this.root.querySelector<HTMLElement>('[data-person]');
     if (!person || !this.s.current || reducedMotion()) return go();
     this.leaving = true;
+    voices.stop();
     sfx.click();
     sfx.steps(3, 0.14);
     person.classList.remove('enter', 'react');

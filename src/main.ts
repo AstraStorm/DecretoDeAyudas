@@ -1,8 +1,11 @@
 import './style.css';
 import './juice.css';
 import './queue.css';
+import './v2.css';
 import { DAYS } from './data/cases';
-import { clearSave, finishAudit, finishHome, load, newGame, save, startDay, type GameState } from './engine/state';
+import { clearSave, evaluationContext, finishAudit, finishHome, load, newGame, nextDay, save, solve, startDay, type GameState } from './engine/state';
+import { DECREES } from './data/decrees';
+import { voices } from './ui/voice';
 import { DeskView } from './ui/desk';
 import { countUp } from './ui/juice';
 import { sfx } from './ui/sfx';
@@ -30,7 +33,7 @@ function show(): void {
   paintMute();
   timers.forEach(clearTimeout);
   timers = [];
-  if (s.phase !== 'desk') sfx.stopHum();
+  if (s.phase !== 'desk') { sfx.stopHum(); voices.stop(); }
   if (s.phase === 'morning') {
     app.innerHTML = morningScreen(s);
     sfx.paper();
@@ -124,6 +127,9 @@ app.addEventListener('click', (e) => {
       lightsOn = true;
       startDay(state!);
       return show();
+    case 'endless':
+      nextDay(state!);
+      return show();
     case 'after-audit':
       finishAudit(state!);
       return show();
@@ -185,7 +191,11 @@ const toggleMute = () => {
   if (!off) { sfx.click(); if (state?.phase === 'desk') sfx.startHum(); }
 };
 muteBtn.addEventListener('click', toggleMute);
-window.addEventListener('keydown', (e) => { if ((e.key === 'm' || e.key === 'M') && !(e.target as HTMLElement).matches('input, select, textarea')) toggleMute(); });
+window.addEventListener('keydown', (e) => {
+  if ((e.target as HTMLElement).matches('input, select, textarea')) return;
+  if (e.key === 'm' || e.key === 'M') toggleMute();
+  if ((e.key === 'v' || e.key === 'V') && voices.available()) { voices.toggle(); paintMute(); document.querySelector<HTMLButtonElement>('.tb-btn[data-act=voices]')?.replaceChildren(voices.isOn() ? '🗣' : '🤐'); }
+});
 paintMute();
 document.body.append(muteBtn);
 
@@ -201,10 +211,10 @@ motes.className = 'motes';
 motes.setAttribute('aria-hidden', 'true');
 motes.innerHTML = Array.from({ length: 26 }, () => `<i style="left:${(Math.random() * 100).toFixed(1)}%;top:${(Math.random() * 40).toFixed(1)}%;--s:${(2 + Math.random() * 3).toFixed(1)}px;--t:${(10 + Math.random() * 12).toFixed(1)}s;--d:${(-Math.random() * 20).toFixed(1)}s;--dx:${(Math.random() * 80 - 40).toFixed(0)}px"></i>`).join('');
 document.body.append(motes);
+// parpadeos cortos y suaves, muy de vez en cuando (antes molestaban)
 const FLICKERS: [string, number][][] = [
-  [['dark', 70], ['', 60], ['dark', 120], ['', 0]],
-  [['dim', 90], ['dark', 50], ['dim', 80], ['', 0]],
-  [['dark', 60], ['', 40], ['dark', 40], ['', 90], ['dark', 700], ['dim', 120], ['', 0]],
+  [['dim', 90], ['', 0]],
+  [['dim', 70], ['', 90], ['dim', 60], ['', 0]],
 ];
 function flicker(): void {
   const seq = FLICKERS[Math.floor(Math.random() * FLICKERS.length)];
@@ -214,13 +224,13 @@ function flicker(): void {
     setTimeout(() => {
       document.body.classList.remove('dark', 'dim');
       if (cls) document.body.classList.add(cls);
-      if (cls === 'dark' && first) sfx.zap();
+      if (cls && first) sfx.zap();
     }, t);
     t += ms;
   }
 }
 (function loop() {
-  setTimeout(() => { if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) flicker(); loop(); }, 16000 + Math.random() * 16000);
+  setTimeout(() => { if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) flicker(); loop(); }, 70000 + Math.random() * 80000);
 })();
 
 // arranque: siempre en la portada (Nueva partida / Continuar)
@@ -228,4 +238,16 @@ state = null;
 showTitle();
 
 // gancho de pruebas
-Object.assign(window, { decreto: { get state() { return state; }, load } });
+Object.assign(window, {
+  decreto: {
+    get state() { return state; },
+    load,
+    /** Cómo resolver el expediente actual y en qué página del libro está cada artículo. */
+    plan() {
+      if (!state?.current) return null;
+      const sol = solve(state);
+      const decree = evaluationContext(state).decree;
+      return sol && { ...sol, decree, articles: sol.articles.map((id) => ({ id, decree, page: DECREES[decree].articles.indexOf(id) + 1 })) };
+    },
+  },
+});

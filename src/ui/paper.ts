@@ -35,9 +35,25 @@ function rows(d: DocDef, skip: string[] = []): string {
 const foot = (d: DocDef) => (d.footer ? `<div class="p-foot">${esc(d.footer)}</div>` : '');
 
 /** Mini retrato para documentos de identidad. */
-function photo(owner?: Applicant): string {
-  return `<div class="id-photo">${owner ? portraitSVG(owner) : ''}</div>`;
+function photo(owner?: Applicant, look?: Look): string {
+  const who = look && owner ? { ...owner, look } : owner;
+  return `<div class="id-photo">${who ? portraitSVG(who) : ''}</div>`;
 }
+
+/** Fondo de seguridad de las tarjetas: ondas finas (guilloche). */
+function guilloche(color: string, seed: string): string {
+  const k = 2 + Math.floor(jitter(seed, 31) * 3);
+  const paths = Array.from({ length: 14 }, (_, i) => {
+    const y = 6 + i * 9;
+    let d = `M0 ${y}`;
+    for (let x = 0; x <= 340; x += 10) d += ` L${x} ${(y + Math.sin((x / 340) * Math.PI * k * 2 + i * 0.6) * 5).toFixed(1)}`;
+    return `<path d="${d}"/>`;
+  }).join('');
+  return `<svg class="guilloche" viewBox="0 0 340 130" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="${color}" stroke-width="0.6" opacity="0.55">${paths}</g><circle cx="250" cy="70" r="46" fill="none" stroke="${color}" stroke-width="0.6" opacity="0.4"/><circle cx="250" cy="70" r="36" fill="none" stroke="${color}" stroke-width="0.6" opacity="0.35"/></svg>`;
+}
+
+/** Firma garabateada a partir de un nombre. */
+const signature = (name: string) => `<span class="idsig">${esc(name.split(' ')[0])} ${esc((name.split(' ')[1] ?? '').slice(0, 1))}.</span>`;
 
 const SHIELD = `<svg viewBox="0 0 40 48" class="shield" aria-hidden="true"><path d="M4 4h32v20c0 12-8 18-16 22C12 42 4 36 4 24Z" fill="#c9b37a" stroke="#6b5a2a" stroke-width="2"/><path d="M4 18h32M20 4v42" stroke="#6b5a2a" stroke-width="1.5"/><circle cx="20" cy="4" r="4" fill="#b3261e"/></svg>`;
 const BARCODE = (seed: string) => `<div class="barcode">${Array.from({ length: 34 }, (_, i) => `<i style="width:${1 + Math.floor(jitter(seed, i + 40) * 3)}px"></i>`).join('')}</div>`;
@@ -85,23 +101,35 @@ export function paperHTML(d: DocDef, owner?: Applicant): string {
   const isCopy = /fotocopia/i.test(d.title);
 
   if (d.type === 'dni') {
-    const name = isNIE ? val(d, 'Titular') : `${val(d, 'Apellidos')}, ${val(d, 'Nombre')}`;
-    const num = val(d, isNIE ? 'NIE' : 'DNI');
-    const mrz = `${isNIE ? 'IR' : 'ID'}ESP${num.replace(/\W/g, '')}<<<<<<<<<<<<\n${name.replace(/[^A-ZÑ, ]/gi, '').toUpperCase().replace(/[ ,]+/g, '<')}<<<<<<<<<<`;
+    const surname = val(d, 'Apellidos'), first = val(d, 'Nombre');
+    const num = val(d, isNIE ? 'NIE' : 'DNI') || val(d, 'DNI');
+    const nat = val(d, 'Nacionalidad');
+    const mrz = `${isNIE ? 'IR' : 'ID'}ESP${num.replace(/\W/g, '')}<<<<<<<<<<\n${val(d, 'Nacimiento').split('/').reverse().join('').slice(2)}<${val(d, 'Validez').split('/').reverse().join('').slice(2)}${nat}<<<<<<<\n${surname.replace(/ /g, '<')}<<${first.replace(/ /g, '<')}<<<<<<<<`;
+    const ghost = owner ? `<div class="idcard__ghost">${portraitSVG(d.photo ? { ...owner, look: d.photo } : owner)}</div>` : '';
     return `<div class="paper idcard ${isNIE ? 'idcard--nie' : ''} ${isCopy ? 'idcard--copy' : ''}" ${style}>
-      <div class="idcard__band">${isNIE ? 'PERMISO DE RESIDENCIA · ESPAÑA' : 'ESPAÑA · DOCUMENTO NACIONAL DE IDENTIDAD'}</div>
-      <div class="idcard__body">
-        ${photo(owner)}
-        <div class="idcard__fields">
-          <div class="idf"><small>${isNIE ? 'TITULAR' : 'APELLIDOS / NOMBRE'}</small><b>${esc(name)}</b></div>
-          <div class="idf"><small>${isNIE ? 'NIE' : 'DNI'}</small><b class="idnum">${esc(num)}</b></div>
-          ${val(d, 'Nacimiento') ? `<div class="idf"><small>NACIMIENTO</small><b>${esc(val(d, 'Nacimiento'))}</b></div>` : ''}
-          ${val(d, 'Domicilio') ? `<div class="idf"><small>DOMICILIO</small><b>${esc(val(d, 'Domicilio'))}</b></div>` : ''}
+      <div class="idcard__front">
+        ${guilloche(isNIE ? '#3f7a4a' : '#6a4a9a', d.id)}
+        <div class="idcard__band"><span class="idcard__flag"></span><b>ESPAÑA</b><small>${isNIE ? 'PERMISO DE RESIDENCIA · RESIDENCIA Y TRABAJO' : 'DOCUMENTO NACIONAL DE IDENTIDAD'}</small></div>
+        <div class="idcard__body">
+          ${photo(owner, d.photo)}
+          <div class="idcard__fields">
+            <div class="idf"><small>APELLIDOS</small><b>${esc(surname)}</b></div>
+            <div class="idf"><small>NOMBRE</small><b>${esc(first)}</b></div>
+            <div class="idf idf--row"><span><small>SEXO</small><b>${esc(val(d, 'Sexo'))}</b></span><span><small>NACIONALIDAD</small><b class="idnat">${esc(nat)}</b></span></div>
+            <div class="idf idf--row"><span><small>NACIMIENTO</small><b>${esc(val(d, 'Nacimiento'))}</b></span><span><small>VALIDEZ</small><b class="idvalid">${esc(val(d, 'Validez'))}</b></span></div>
+            <div class="idf"><small>${isNIE ? 'NIE' : 'DNI'}</small><b class="idnum">${esc(num)}</b></div>
+          </div>
+          ${ghost}
+          <div class="idcard__chip"></div><div class="idcard__holo"></div>
         </div>
-        <div class="idcard__chip"></div><div class="idcard__holo"></div>
+        <div class="idcard__sigline"><small>Firma del titular</small>${signature(first)}</div>
       </div>
-      <pre class="idcard__mrz">${esc(mrz)}</pre>
-      ${isCopy ? `<div class="p-foot">${esc(d.footer ?? '')}</div>` : ''}
+      <div class="idcard__back">
+        <div class="idf"><small>LUGAR DE NACIMIENTO</small><b>${esc(val(d, 'Lugar de nacimiento'))}</b></div>
+        <div class="idf"><small>DOMICILIO</small><b>${esc(val(d, 'Domicilio'))}</b></div>
+        <pre class="idcard__mrz">${esc(mrz)}</pre>
+      </div>
+      ${isCopy ? `<div class="p-foot">${esc(d.footer ?? 'Fotocopia. No acredita nada por sí sola.')}</div>` : ''}
     </div>`;
   }
 
@@ -111,7 +139,8 @@ export function paperHTML(d: DocDef, owner?: Applicant): string {
       <div class="payslip__co"><b>${esc(d.title.split('·').slice(1).join('·').trim() || d.title)}</b><small>CIF B-${Math.floor(jitter(d.id, 2) * 9e7 + 1e7)} · ${esc(d.title.split('·')[0].trim())}</small></div>
       <table class="payslip__t">${d.lines.slice(0, -1).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}
         <tr class="dim"><td>Devengos / Deducciones</td><td>· · ·</td></tr></table>
-      <div class="payslip__net"><span>${esc(amount[0])}</span><b>${esc(amount[1])}</b></div>
+      <div class="payslip__net"><span>${esc(amount[0])}</span>${d.tell === 'tipex' ? `<b class="tipex"><i class="tipex__blob"></i><span class="tipex__hand">${esc(amount[1])}</span></b>` : `<b>${esc(amount[1])}</b>`}</div>
+      <div class="payslip__sign"><span>Sello de la empresa</span><i class="payslip__stamp">${esc((d.title.split('·')[1] ?? '').trim().split(' ').slice(0, 2).join(' ').toUpperCase())}</i></div>
       ${foot(d)}
     </div>`;
   }
@@ -123,7 +152,7 @@ export function paperHTML(d: DocDef, owner?: Applicant): string {
       <p class="cert__lead">D./Dña. Secretario/a del Ayuntamiento CERTIFICA que, según los datos del Padrón:</p>
       ${rows(d)}
       ${foot(d)}
-      <div class="p-seal">AYTO.</div>
+      <div class="cert__sign"><small>Firma y sello:</small>${d.tell === 'sinsello' || d.type === 'mojado' ? '<span class="cert__empty"></span>' : '<span class="scrawl scrawl--sm">~Secretaría~</span><span class="p-seal">AYTO.<br>VALDEMORA</span>'}</div>
       ${d.type === 'mojado' ? '<div class="wet-blot"></div><div class="wet-blot wet-blot--2"></div>' : ''}
     </div>`;
   }
@@ -175,6 +204,27 @@ export function paperHTML(d: DocDef, owner?: Applicant): string {
     return `<div class="paper postit" ${style}><div class="postit__title">${esc(d.title.replace('Nota · ', ''))}</div>${d.lines.map(([, v]) => `<p>${esc(v)}</p>`).join('')}${foot(d)}</div>`;
   }
 
+  if (d.type === 'sobre') {
+    return `<div class="paper envelope" ${style}>
+      <div class="envelope__flap"></div>
+      <div class="envelope__note">${esc(val(d, 'Nota'))}</div>
+      <div class="envelope__money"><i></i><i></i><i></i><b>${esc(val(d, 'Contenido'))}</b></div>
+    </div>`;
+  }
+
+  if (d.type === 'multa') {
+    return `<div class="paper fine" ${style}>
+      <div class="fine__holes"></div>
+      <div class="fine__body">
+        <div class="fine__head">AYUNTAMIENTO DE VALDEMORA · AUDITORÍA</div>
+        <div class="fine__title">${esc(d.title)}</div>
+        ${d.lines.map(([k, v]) => (k ? `<div class="fine__row"><span>${esc(k)}</span><b>${esc(v)}</b></div>` : `<p>${esc(v)}</p>`)).join('')}
+        ${foot(d)}
+      </div>
+      <div class="fine__holes fine__holes--r"></div>
+    </div>`;
+  }
+
   // registro, listado
   return `<div class="paper typed" ${style}>
     <div class="typed__head">${SHIELD}<div><b>AYUNTAMIENTO · SERVICIOS SOCIALES</b><small>Documento interno · No sacar de la ventanilla</small></div></div>
@@ -191,6 +241,7 @@ export function closedHTML(d: DocDef, owner?: Applicant): string {
   if (d.type === 'dni') {
     return `<div class="closed closed--card ${/^NIE/.test(d.title) ? 'closed--nie' : ''} ${/fotocopia/i.test(d.title) ? 'closed--copy' : ''}" style="--rot:${rot.toFixed(1)}deg">${photo(owner)}<span>${/^NIE/.test(d.title) ? 'NIE' : 'DNI'}</span></div>`;
   }
+  if (d.type === 'sobre') return `<div class="closed closed--envelope" style="--rot:${rot.toFixed(1)}deg"><span>✉ Sobre</span></div>`;
   if (d.type === 'resguardo') return `<div class="closed closed--ticket" style="--rot:${rot.toFixed(1)}deg">${BARCODE(d.id)}<span>Resguardo</span></div>`;
   if (d.type === 'nota') return `<div class="closed closed--postit" style="--rot:${rot.toFixed(1)}deg"><span>Nota</span></div>`;
   return `<div class="closed closed--sheet closed--${d.type}" style="--rot:${rot.toFixed(1)}deg"><span>${DOC_ICON[d.type]} ${esc(d.title)}</span></div>`;
@@ -198,7 +249,7 @@ export function closedHTML(d: DocDef, owner?: Applicant): string {
 
 export const DOC_ICON: Record<DocDef['type'], string> = {
   dni: '🪪', nomina: '💶', padron: '🏛', resguardo: '🧾', desahucio: '⚖', ficha: '🗂', familia: '📗',
-  carta: '✉', aviso: '⚠', registro: '📋', listado: '📜', nota: '📌', mojado: '💧',
+  carta: '✉', aviso: '⚠', registro: '📋', listado: '📜', nota: '📌', mojado: '💧', sobre: '💰', multa: '🖨',
 };
 
 /** Retrato plano tras el cristal de la ventanilla, con partes animables:
@@ -311,4 +362,23 @@ export function portraitSVG(a: Applicant): string {
       ${phone}
     </g>
   </svg>`;
+}
+
+/** Regalos para la pared: dibujos a cera y recuerdos. */
+export function giftSVG(kind: string): string {
+  const wob = 'stroke-linecap="round" stroke-linejoin="round" fill="none"';
+  const art: Record<string, string> = {
+    gato: `<rect width="60" height="50" fill="#fffdf2"/><path d="M14 40 Q12 22 22 18 L20 8 L28 15 Q32 13 36 15 L42 8 L40 20 Q48 26 44 40Z" stroke="#e07a1f" stroke-width="2.4" ${wob}/><circle cx="27" cy="25" r="1.6" fill="#222"/><circle cx="36" cy="25" r="1.6" fill="#222"/><path d="M29 30 Q31.5 32 34 30 M18 28 L8 26 M18 31 L8 33 M44 28 L54 26 M44 31 L54 33" stroke="#222" stroke-width="1.2" ${wob}/><path d="M44 38 Q54 34 52 24" stroke="#e07a1f" stroke-width="2.4" ${wob}/>`,
+    casa: `<rect width="60" height="50" fill="#fffdf2"/><path d="M12 44 L12 24 L30 10 L48 24 L48 44Z" stroke="#b3261e" stroke-width="2.4" ${wob}/><rect x="25" y="32" width="9" height="12" stroke="#5a3a1a" stroke-width="2" fill="#c98a4a"/><path d="M38 16 L38 8 L43 8 L43 20" stroke="#555" stroke-width="2" ${wob}/><path d="M40 6 Q44 2 48 5" stroke="#999" stroke-width="1.4" ${wob}/><circle cx="50" cy="8" r="4" fill="#ffd23f"/>`,
+    sol: `<rect width="60" height="50" fill="#fffdf2"/><circle cx="30" cy="25" r="11" fill="#ffd23f" stroke="#e0a000" stroke-width="2"/><path d="M30 6 L30 11 M30 39 L30 44 M11 25 L16 25 M44 25 L49 25 M17 12 L20 15 M40 35 L43 38 M43 12 L40 15 M20 35 L17 38" stroke="#e0a000" stroke-width="2.2" ${wob}/><rect x="22" y="21" width="7" height="4" rx="1.5" fill="#222"/><rect x="31" y="21" width="7" height="4" rx="1.5" fill="#222"/><path d="M25 30 Q30 34 35 30" stroke="#222" stroke-width="1.4" ${wob}/>`,
+    flores: `<rect width="60" height="50" fill="#fffdf2"/><path d="M20 46 L22 26 M32 46 L32 20 M42 46 L40 28" stroke="#3c7a3c" stroke-width="2.2" ${wob}/>${[[22, 22, '#e0352a'], [32, 16, '#d84ea0'], [40, 24, '#e0a000']].map(([x, y, c]) => `<g fill="${c}"><circle cx="${x}" cy="${+y - 4}" r="3.4"/><circle cx="${+x + 4}" cy="${y}" r="3.4"/><circle cx="${x}" cy="${+y + 4}" r="3.4"/><circle cx="${+x - 4}" cy="${y}" r="3.4"/></g><circle cx="${x}" cy="${y}" r="2.4" fill="#ffd23f"/>`).join('')}`,
+    corazon: `<rect width="60" height="50" fill="#fbe3e3"/><path d="M30 42 Q8 28 14 16 Q20 8 30 18 Q40 8 46 16 Q52 28 30 42Z" fill="#e0352a" stroke="#a01818" stroke-width="1.4"/><text x="30" y="27" font-size="6" text-anchor="middle" fill="#fff" font-family="cursive">gracias</text>`,
+    comedor: `<rect width="60" height="50" fill="#fffdf2"/>${[10, 22, 34, 46].map((x, i) => `<circle cx="${x}" cy="20" r="4" fill="${['#f0c7a6', '#8a5a3c', '#c8956c', '#f3d6b8'][i]}" stroke="#222" stroke-width="0.8"/><path d="M${x} 24 L${x} 34 M${x - 4} 28 L${x + 4} 28 M${x} 34 L${x - 3} 42 M${x} 34 L${x + 3} 42" stroke="${['#e0352a', '#2f5d7a', '#3c7a3c', '#d84ea0'][i]}" stroke-width="2" ${wob}/>`).join('')}<text x="30" y="10" font-size="6" text-anchor="middle" fill="#2f5d7a" font-family="cursive">PARA LA SEÑORA DEL SELLO</text>`,
+    estampita: `<rect width="60" height="50" fill="#f6eed8"/><rect x="18" y="4" width="24" height="42" rx="3" fill="#2f4a8a" stroke="#c9a227" stroke-width="2"/><ellipse cx="30" cy="16" rx="6" ry="6" fill="#ffd23f" opacity="0.7"/><circle cx="30" cy="17" r="3.6" fill="#efc6a8"/><path d="M24 40 Q30 18 36 40Z" fill="#f4f4f0"/>`,
+    marcapaginas: `<rect width="60" height="50" fill="transparent"/><rect x="22" y="2" width="16" height="46" fill="#2f6b3a"/><path d="M22 48 L30 42 L38 48" fill="#f4efdf"/><text x="30" y="20" font-size="5" text-anchor="middle" fill="#fff" transform="rotate(-90 30 20)" font-family="monospace">BIBLIOTECA</text>`,
+    postal: `<rect width="60" height="50" fill="#2f8fb0"/><rect x="0" y="32" width="60" height="18" fill="#e0b060"/><circle cx="44" cy="14" r="7" fill="#ffd23f"/><path d="M8 32 L14 18 L20 32 M30 32 Q34 22 40 32" fill="#2f6b3a"/><text x="6" y="46" font-size="7" fill="#7a2a1a" font-family="cursive">Dakar</text>`,
+    iman: `<rect width="60" height="50" fill="transparent"/><rect x="10" y="10" width="40" height="30" rx="6" fill="#6a3d5c" stroke="#3a1d34" stroke-width="2"/><text x="30" y="29" font-size="7" text-anchor="middle" fill="#fff" font-family="sans-serif">Valladolid</text>`,
+    foto: `<rect width="60" height="50" fill="#f4f4f0"/><rect x="8" y="5" width="44" height="34" fill="#9aa8b0"/><circle cx="30" cy="18" r="6" fill="#e3b796"/><path d="M18 39 Q30 24 42 39Z" fill="#8a8a4a"/><path d="M24 17 L36 17" stroke="#5a4a3a" stroke-width="1.2"/><text x="30" y="47" font-size="5" text-anchor="middle" fill="#1f3d8a" font-family="cursive">Con cariño, Rodrigo</text>`,
+  };
+  return `<svg viewBox="0 0 60 50" class="gift-svg" aria-hidden="true">${art[kind] ?? art.corazon}</svg>`;
 }

@@ -17,15 +17,15 @@ interface Step {
 }
 
 const STEPS: Step[] = [
-  { target: null, title: 'Ventanilla 4', text: 'Hoy decide quién cobra 200 € de ayuda al alquiler. El reglamento cambia cada mañana; usted, no. Le enseñamos lo básico en un minuto.', button: 'Empezar' },
-  { target: '.next-btn', title: 'Llamar a la cola', text: 'Pulse «Siguiente» para llamar a la primera persona.', wait: 'called' },
-  { target: '.window', title: 'La garita', text: 'Aquí tiene a la persona solicitante. Lo que dice aparece debajo, en el diálogo.' },
-  { target: '.tray', title: 'La bandeja', text: 'Sus papeles van llegando a la bandeja. Púlselos para abrirlos en la mesa y arrástrelos para ordenarlos. Mire fechas, ingresos, lugar de nacimiento y dirección.' },
-  { target: '.questions', title: 'Una sola pregunta', text: 'Puede hacer UNA pregunta por expediente. A veces la respuesta trae un documento nuevo; a veces, solo su versión de los hechos.' },
-  { target: '.book', title: 'El libro de decretos', text: 'Lo importante de cada artículo va en negrita y lo nuevo del día lleva la etiqueta NUEVO HOY. Las pestañas abren decretos anteriores. Pulse «Adjuntar» (o arrastre el artículo) para citarlo.' },
-  { target: '.verdicts', title: 'La resolución', text: 'SÍ: cite los requisitos que se cumplen. NO: al menos un motivo válido. SÍ PROVISIONAL: artículo de urgencia, documento que falta y su única firma personal del día.' },
-  { target: '.stampbox', title: 'El sello', text: 'Está bloqueado hasta que el expediente esté completo. Cuando se desbloquee, cójalo con un clic y estámpelo sobre la hoja del expediente. Es definitivo.' },
-  { target: '.topbar', title: 'Y al final del día…', text: 'Arriba tiene el decreto vigente, su firma del día y la cola. Al cerrar, la auditoría le dirá qué artículo correspondía. Jefatura le paga una prima por cada NO bien fundamentado (más si la persona nació fuera). Por la noche, en casa, verá si le llega para su propio alquiler.', button: 'A trabajar' },
+  { target: null, title: 'Ventanilla 4', text: 'Hoy decide quién cobra 200 € de ayuda al alquiler. Cada mañana el Gobierno cambia las reglas: hoy solo cobran los españoles. Le enseñamos lo básico en un minuto.', button: 'Empezar' },
+  { target: '.next-btn', title: 'Llamar a la cola', text: 'Pulse «Siguiente» para llamar a la primera persona de la cola del pasillo.', wait: 'called' },
+  { target: '.window', title: 'La garita', text: 'Aquí tiene a la persona. Habla (puede apagar las voces con 🗣 o la tecla V) y le pasa los papeles por la ranura.' },
+  { target: '.desk', title: 'Los papeles', text: 'Caen en la mesa: los que brillan con «ABRIR» aún no los ha mirado. Ábralos con un clic y arrástrelos para compararlos. Hoy basta con dos: identidad e ingresos.' },
+  { target: '.questions', title: 'Una sola pregunta', text: 'Puede hacer UNA pregunta por expediente. A veces trae un documento nuevo; a veces, solo una excusa.' },
+  { target: '.book', title: 'El libro de decretos', text: 'Pase páginas con las flechas o los números: un artículo por página. Pulse «Adjuntar» (o arrastre el artículo) para citarlo. La última página es la guía para cazar papeles falsos.' },
+  { target: '.verdicts', title: 'La resolución', text: 'SÍ: cite los requisitos que se cumplen. NO: al menos un motivo válido. SÍ PROVISIONAL (días con desahucios): artículo de urgencia, documento que falta y su única firma del día.' },
+  { target: '.stampbox', title: 'El sello', text: 'Se desbloquea cuando el expediente está completo. Cójalo y estámpelo en la hoja. Si alguien le deja un sobre con dinero, antes tendrá que quedárselo o devolverlo.' },
+  { target: '.printer', title: 'La impresora de Auditoría', text: 'Si se equivoca, imprime un burofax al momento. El primero del día es un aviso; los siguientes son multas que le quitan de su sueldo. Por la noche, en casa, verá si le llega para su alquiler.', button: 'A trabajar' },
 ];
 
 export function tutorialDone(): boolean {

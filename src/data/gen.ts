@@ -1,0 +1,489 @@
+// Generador de gente y de días. Con la misma semilla sale siempre lo mismo,
+// así que la partida guardada solo necesita la semilla. Registra lo que crea
+// en los mismos mapas que la campaña (APPLICANTS, DOCS, APPOINTMENTS, DAYS…),
+// y el motor de reglas decide qué es correcto igual que con los personajes fijos.
+import type { Appointment, Applicant, ArticleRule, CaseVariant, DocDef, Gift, Look, Question } from '../engine/types';
+import { ADDRESSES, APPLICANTS, APPOINTMENTS, CAMPAIGN_DAYS, DAYS, DOCS, EXTRA_PEOPLE } from './cases';
+import { ARTICLES, DECREES, DECREE_ORDER } from './decrees';
+import { bp, envelope, eviction, familyBook, idCard, MUNICIPIO, NAT_CODE, padron, payslip } from './docs';
+
+// ------------------------------------------------------------------ azar con semilla
+
+type Rng = () => number;
+function mulberry(seed: number): Rng {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const pick = <T>(r: Rng, xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
+const int = (r: Rng, a: number, b: number) => a + Math.floor(r() * (b - a + 1));
+const chance = (r: Rng, p: number) => r() < p;
+
+// ------------------------------------------------------------------ procedencias
+
+interface Origin {
+  key: string;
+  country: string;
+  weight: number;
+  places: string[];
+  m: string[];
+  f: string[];
+  surnames: string[];
+  /** Dos apellidos (costumbre española). */
+  double?: boolean;
+  skins: string[];
+  hairs: string[];
+  /** Probabilidad de pañuelo en mujeres. */
+  wrap?: number;
+  /** Probabilidad de tener nacionalidad española aun nacido fuera. */
+  nationalized?: number;
+  /** Lo que le pasa por ser de donde es. */
+  prejudice: string[];
+}
+
+const ES_M = ['Antonio', 'José', 'Manuel', 'Francisco', 'David', 'Javier', 'Daniel', 'Carlos', 'Jesús', 'Alejandro', 'Miguel', 'Rafael', 'Pablo', 'Sergio', 'Jorge', 'Alberto', 'Luis', 'Raúl', 'Adrián', 'Óscar', 'Hugo'];
+const ES_F = ['María', 'Carmen', 'Ana', 'Isabel', 'Laura', 'Cristina', 'Marta', 'Pilar', 'Rosa', 'Elena', 'Sara', 'Paula', 'Raquel', 'Silvia', 'Nuria', 'Alba', 'Irene', 'Noelia', 'Rocío', 'Encarna'];
+const ES_S = ['García', 'Fernández', 'González', 'Rodríguez', 'López', 'Martínez', 'Sánchez', 'Pérez', 'Gómez', 'Martín', 'Jiménez', 'Ruiz', 'Hernández', 'Díaz', 'Moreno', 'Muñoz', 'Álvarez', 'Romero', 'Alonso', 'Navarro', 'Torres', 'Domínguez', 'Vázquez', 'Ramos', 'Gil', 'Serrano', 'Blanco', 'Molina', 'Castro', 'Ortiz', 'Rubio', 'Marín', 'Sanz', 'Iglesias', 'Medina'];
+const LIGHT = ['#f0c7a6', '#e3b796', '#eac2a3', '#d9a982', '#efc3a4', '#f2d0b5'];
+const DARK_HAIR = ['#1d1612', '#2b2018', '#16110e', '#3b2a1c', '#0f0b09'];
+
+const ORIGINS: Origin[] = [
+  {
+    key: 'local', country: 'España', weight: 16, places: [MUNICIPIO], m: ES_M, f: ES_F, surnames: ES_S, double: true, skins: LIGHT, hairs: [...DARK_HAIR, '#5a4a3a', '#8b5a2b'],
+    prejudice: [],
+  },
+  {
+    key: 'spain', country: 'España', weight: 12, places: ['Madrid', 'Sevilla', 'Zaragoza', 'Albacete', 'Badajoz', 'Cáceres', 'Jaén', 'Lugo', 'Murcia', 'Teruel', 'Huelva', 'Vigo', 'León', 'Bilbao'], m: ES_M, f: ES_F, surnames: ES_S, double: true, skins: LIGHT, hairs: [...DARK_HAIR, '#5a4a3a', '#8b5a2b', '#a8432a'],
+    prejudice: ['Llevo veinte años aquí y en el bar me siguen llamando «el forastero». Soy de Albacete. A cuarenta minutos.'],
+  },
+  {
+    key: 'gitano', country: 'España', weight: 6, places: [MUNICIPIO, 'Sevilla', 'Granada', 'Jerez', 'Badajoz'], m: ['Antonio', 'Manuel', 'Rafael', 'Samuel', 'Israel', 'Joaquín'], f: ['Remedios', 'Rocío', 'Estrella', 'Saray', 'Esperanza', 'Pastora'], surnames: ['Heredia', 'Montoya', 'Cortés', 'Amaya', 'Flores', 'Santiago', 'Vargas', 'Jiménez'], double: true, skins: ['#c99a73', '#b98a63', '#d2a079'], hairs: DARK_HAIR,
+    prejudice: [
+      'En el súper el guardia me sigue desde la puerta. Hoy he comprado un yogur. Lo ha acompañado hasta la caja.',
+      'Llamé por un piso. Al decir mi apellido estaba alquilado. Mi prima llamó diciendo que se apellidaba García: estaba libre.',
+      'Somos de aquí desde hace cinco siglos. Me siguen preguntando de dónde vengo.',
+      'En el colegio sentaron a mi hija al fondo «porque estos niños faltan mucho». No ha faltado ni un día.',
+    ],
+  },
+  {
+    key: 'marruecos', country: 'Marruecos', weight: 12, places: ['Casablanca', 'Tánger', 'Nador', 'Rabat', 'Fez', 'Tetuán', 'Alhucemas', 'Agadir'],
+    m: ['Mohamed', 'Youssef', 'Hamid', 'Rachid', 'Said', 'Karim', 'Mustafa', 'Adil', 'Hicham', 'Omar'], f: ['Khadija', 'Naima', 'Amina', 'Salma', 'Nadia', 'Latifa', 'Hafsa', 'Imane', 'Zineb', 'Fatiha'],
+    surnames: ['El Amrani', 'Bouzid', 'El Fassi', 'Ouahbi', 'Chakir', 'Tazi', 'Alaoui', 'Haddad', 'Bennani', 'Ziani'], skins: ['#c8956c', '#b5835e', '#d0a07a', '#a87a55'], hairs: DARK_HAIR, wrap: 0.35, nationalized: 0.2,
+    prejudice: [
+      'En el autobús una señora se ha cambiado de asiento al verme. Luego me ha pedido que le bajara la maleta.',
+      'El casero me dijo por teléfono que sí. Al verme, que el piso «ya estaba alquilado». Lo volvieron a anunciar esa tarde.',
+      'Me han parado tres veces este mes para pedirme papeles. A mi compañero Javier, ninguna. Javier tiene antecedentes.',
+      'En el trabajo me llaman «el moro». Tengo nombre. Lo pone en la nómina, aquí, mire.',
+    ],
+  },
+  {
+    key: 'rumania', country: 'Rumanía', weight: 7, places: ['Bucarest', 'Iasi', 'Brasov', 'Constanza', 'Timisoara', 'Bacau'],
+    m: ['Ion', 'Mihai', 'Andrei', 'Costel', 'Florin', 'Gheorghe', 'Vasile'], f: ['Ioana', 'Mihaela', 'Daniela', 'Andreea', 'Florentina', 'Elena'],
+    surnames: ['Popescu', 'Ionescu', 'Dumitru', 'Stan', 'Radu', 'Constantin', 'Munteanu', 'Georgescu'], skins: ['#f2d0b5', '#efc6a8', '#e8c0a0'], hairs: [...DARK_HAIR, '#6a4a2a', '#c8a15a'], nationalized: 0.1,
+    prejudice: [
+      'Cuando digo que soy rumana, me agarran el bolso. Soy contable. Les cuadro las cuentas a los del bolso.',
+      'En el bar me preguntan si sé de cobre. Sé de Excel.',
+      'Mi hijo dice que en el colegio le preguntan si duerme en una caravana. Dormimos en un tercero sin ascensor.',
+    ],
+  },
+  {
+    key: 'ecuador', country: 'Ecuador', weight: 6, places: ['Quito', 'Guayaquil', 'Loja', 'Ambato', 'Machala'],
+    m: ['Wilson', 'Edison', 'Byron', 'Darwin', 'Jorge', 'Luis'], f: ['Mayra', 'Jessica', 'Gabriela', 'Verónica', 'Rosa', 'Diana'],
+    surnames: ['Quishpe', 'Guamán', 'Andrade', 'Cevallos', 'Chiriboga', 'Zambrano', 'Paredes'], skins: ['#b88560', '#c99a73', '#a8774f'], hairs: DARK_HAIR, nationalized: 0.35,
+    prejudice: [
+      'Cuido a una señora de noventa años. Su hijo me dice que «aquí no estamos en la selva». Ella me llama «hija».',
+      'Me tratan de usted hasta que oyen mi acento. Luego de tú, y luego de «oye».',
+      'Me dicen que hablo muy bien el español. Es mi idioma. Lo hablaban ustedes antes que yo, pero lo hablaban peor.',
+    ],
+  },
+  {
+    key: 'colombia', country: 'Colombia', weight: 6, places: ['Bogotá', 'Medellín', 'Cali', 'Pereira', 'Barranquilla'],
+    m: ['Andrés', 'Jhon', 'Camilo', 'Julián', 'Esteban', 'Wilmer'], f: ['Yuliana', 'Paola', 'Viviana', 'Leidy', 'Natalia', 'Marcela'],
+    surnames: ['Restrepo', 'Ospina', 'Arango', 'Cárdenas', 'Mosquera', 'Valencia'], skins: ['#c99a73', '#8a5a3c', '#e3b796', '#6b4430'], hairs: DARK_HAIR, nationalized: 0.3,
+    prejudice: [
+      'Cuando digo que soy de Medellín, hacen el chiste. Siempre el mismo. Soy enfermera.',
+      'En la entrevista me preguntaron si «era de las que vienen a buscar marido». Vine a buscar trabajo. Encontré los dos, el marido era peor.',
+    ],
+  },
+  {
+    key: 'senegal', country: 'Senegal', weight: 6, places: ['Dakar', 'Thiès', 'Saint-Louis', 'Ziguinchor', 'Kaolack'],
+    m: ['Mamadou', 'Ousmane', 'Cheikh', 'Ibrahima', 'Moussa', 'Abdoulaye'], f: ['Fatou', 'Aminata', 'Mariama', 'Khady', 'Ndeye', 'Coumba'],
+    surnames: ['Diop', 'Fall', 'Sow', 'Ba', 'Diallo', 'Mbaye', 'Gueye', 'Sarr'], skins: ['#6b4430', '#5a3826', '#4a2e20', '#7a5038'], hairs: DARK_HAIR, wrap: 0.5,
+    prejudice: [
+      'En la tienda el guardia me sigue por los pasillos. Hoy le he pedido que me ayude a llevar la compra.',
+      'Me preguntan si vine en patera. Vine en avión, con beca. Ahora friego platos con un máster.',
+      'Me tocan el pelo sin preguntar. Luego me preguntan de dónde soy. En ese orden.',
+    ],
+  },
+  {
+    key: 'china', country: 'China', weight: 4, places: ['Qingtian', 'Wenzhou', 'Fuzhou', 'Shanghái'],
+    m: ['Wei', 'Jun', 'Lei', 'Hao', 'Ming'], f: ['Li Na', 'Xiu', 'Mei', 'Yan', 'Lan'], surnames: ['Wang', 'Li', 'Zhang', 'Chen', 'Liu', 'Lin', 'Zhou'], skins: ['#f0d0b0', '#e8c39e', '#f3d6b8'], hairs: DARK_HAIR, nationalized: 0.15,
+    prejudice: [
+      'Me preguntan si el bazar es mío. Soy enfermera en urgencias. A lo mejor le cosí a usted la ceja.',
+      'A mi hijo le llaman «el chino» en el colegio. Nació en Valdemora. Es más de aquí que el alcalde.',
+    ],
+  },
+  {
+    key: 'ucrania', country: 'Ucrania', weight: 4, places: ['Kiev', 'Járkov', 'Odesa', 'Leópolis', 'Mariúpol'],
+    m: ['Oleksandr', 'Dmytro', 'Andriy', 'Serhiy', 'Mykola'], f: ['Olena', 'Iryna', 'Oksana', 'Tetiana', 'Yulia'], surnames: ['Kovalenko', 'Shevchenko', 'Bondarenko', 'Tkachenko', 'Melnyk'], skins: ['#f2d0b5', '#f5d9c4', '#efc6a8'], hairs: ['#c8a15a', '#8b5a2b', '#5a4a3a', '#e0c27a'],
+    prejudice: ['Cuando llegué todo el mundo me ayudaba: salía en las noticias. Luego dejé de salir y empezaron a preguntarme cuándo me iba.'],
+  },
+  {
+    key: 'venezuela', country: 'Venezuela', weight: 4, places: ['Caracas', 'Maracaibo', 'Barquisimeto', 'Maracay'],
+    m: ['José Gregorio', 'Yeferson', 'Ender', 'Luis Alfredo'], f: ['Yusbelis', 'Mariángel', 'Yohana', 'Daniela'], surnames: ['Briceño', 'Rivas', 'Mendoza', 'Uzcátegui', 'Hernández'], skins: ['#c99a73', '#e3b796', '#8a5a3c'], hairs: DARK_HAIR, nationalized: 0.25,
+    prejudice: ['Era ingeniera en Caracas. Aquí me han dicho que «allí todo es fácil de convalidar». Llevo cuatro años esperando el sello.'],
+  },
+  {
+    key: 'pakistan', country: 'Pakistán', weight: 3, places: ['Lahore', 'Gujrat', 'Karachi', 'Sialkot'],
+    m: ['Muhammad', 'Ali', 'Imran', 'Bilal', 'Usman'], f: ['Ayesha', 'Sana', 'Hina', 'Rabia'], surnames: ['Khan', 'Hussain', 'Iqbal', 'Ahmed', 'Raza'], skins: ['#b5835e', '#a87a55', '#c08a62'], hairs: DARK_HAIR, wrap: 0.4,
+    prejudice: ['Abro la tienda a las siete y cierro a las once. Me dicen que «no nos integramos». ¿A qué hora se integra uno?'],
+  },
+  {
+    key: 'nigeria', country: 'Nigeria', weight: 3, places: ['Lagos', 'Benin City', 'Abuya', 'Ibadán'],
+    m: ['Chinedu', 'Emeka', 'Tunde', 'Ifeanyi'], f: ['Blessing', 'Chioma', 'Ngozi', 'Funmi'], surnames: ['Okafor', 'Adeyemi', 'Okonkwo', 'Eze', 'Balogun'], skins: ['#5a3826', '#4a2e20', '#6b4430'], hairs: DARK_HAIR, wrap: 0.4,
+    prejudice: ['En la entrevista me preguntaron si sabía inglés «de verdad» o «de allí». Hablo cuatro idiomas. El entrevistador, uno y medio.'],
+  },
+];
+
+/** Españoles que sueltan lo suyo mientras esperan. */
+const BIGOT = [
+  'Yo vengo porque los de fuera lo acaparan todo. ¿Que hoy no? Pues algo acapararán.',
+  'No soy racista, pero en mi portal ya no se oye hablar en cristiano. Bueno, en mi portal no se oye nada: vivo solo.',
+  'Mírele bien los papeles a los de detrás, que esos se los prestan entre ellos.',
+  'Antes aquí éramos todos de aquí. Bueno, mi abuelo era de Jaén, pero eso es distinto.',
+  'A los de fuera les dan pisos. A mí me dan número. — Y enseña su número, como prueba.',
+  'Esto es como en la tele: unos trabajan y otros cobran. Yo soy de los que cobran, pero porque me toca.',
+];
+const NEUTRAL = [
+  'Es la primera vez que pido algo. Me da vergüenza hasta la silla.',
+  'He tenido que pedir el día libre para venir. Sin sueldo, claro.',
+  'Mi hermana me ha dicho que aquí te tratan bien. Mi hermana vive en Suiza.',
+  'Traigo todo lo que me dijeron por teléfono. Por teléfono me dijeron tres cosas distintas.',
+];
+
+interface Job { text: string; company: string; role: string; min: number; max: number; outfit: Look['outfit']; old?: boolean; pension?: boolean }
+const JOBS: Job[] = [
+  { text: 'Limpio oficinas de noche', company: 'Limpiezas Nocturnas S.L.', role: 'Limpieza', min: 560, max: 900, outfit: 'apron' },
+  { text: 'Cuido a una señora mayor, interna', company: 'Familia particular (régimen hogar)', role: 'Cuidadora', min: 600, max: 950, outfit: 'cardigan' },
+  { text: 'Trabajo en el campo, en la fresa', company: 'Agrícola Las Marismas', role: 'Peón agrícola', min: 520, max: 980, outfit: 'tee' },
+  { text: 'Soy camarero en un bar de la plaza', company: 'Bar El Casino', role: 'Camarero/a', min: 700, max: 1100, outfit: 'collar' },
+  { text: 'Reparto paquetes en furgoneta', company: 'Envíos Rayo Express', role: 'Repartidor/a', min: 750, max: 1150, outfit: 'vest' },
+  { text: 'Trabajo en un almacén de fruta', company: 'Frutas Hermanos Prieto', role: 'Mozo/a de almacén', min: 680, max: 1000, outfit: 'vest' },
+  { text: 'Soy cajera del súper', company: 'Supermercados Ahorramás', role: 'Cajero/a', min: 720, max: 1050, outfit: 'collar' },
+  { text: 'Trabajo en la obra, cuando hay obra', company: 'Construcciones Ladrillo Feliz', role: 'Peón de albañil', min: 600, max: 1200, outfit: 'tee' },
+  { text: 'Cocino en un restaurante del puerto', company: 'Restaurante La Marea', role: 'Ayudante de cocina', min: 700, max: 1000, outfit: 'apron' },
+  { text: 'Soy auxiliar de enfermería', company: 'Residencia San Roque', role: 'Auxiliar', min: 800, max: 1150, outfit: 'scrubs' },
+  { text: 'Soy teleoperador', company: 'Call center Atiéndete S.A.', role: 'Teleoperador/a', min: 650, max: 950, outfit: 'hoodie' },
+  { text: 'Estoy jubilado', company: 'Jubilación · Seguridad Social', role: '', min: 480, max: 1100, outfit: 'cardigan', old: true, pension: true },
+];
+
+const STREETS = ['C/ Real', 'C/ del Molino', 'C/ San Roque', 'Av. de la Constitución', 'C/ Cervantes', 'C/ Huertas', 'C/ del Pozo', 'Pza. del Mercado', 'C/ Nueva', 'C/ de la Fuente', 'C/ Labradores', 'C/ Doctor Fleming'];
+
+const GIFTS: Gift['kind'][] = ['gato', 'casa', 'sol', 'flores', 'corazon'];
+const GIFT_LABEL: Record<string, string> = { gato: 'Dibujo de un gato', casa: 'Dibujo de una casa con chimenea', sol: 'Dibujo de un sol con gafas', flores: 'Dibujo de flores', corazon: 'Corazón de papel' };
+
+// ------------------------------------------------------------------ fechas
+
+const WEEKDAYS = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const parse = (s: string) => new Date(`${s}T12:00:00Z`);
+function addDays(s: string, n: number): string { const d = parse(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); }
+function monthsBefore(s: string, m: number, day: number): string { const d = parse(s); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() - m); d.setUTCDate(Math.min(day, 28)); return iso(d); }
+const label = (s: string) => { const d = parse(s); return `${WEEKDAYS[d.getUTCDay()]}, ${d.getUTCDate()} de ${MONTHS[d.getUTCMonth()]}`; };
+
+/** Fecha del día `n` (los fines de semana la ventanilla cierra). */
+export function dateOfDay(n: number): string {
+  let s = DAYS[CAMPAIGN_DAYS]?.date ?? '2026-03-06';
+  for (let d = CAMPAIGN_DAYS; d < n; d++) {
+    s = addDays(s, 1);
+    while ([0, 6].includes(parse(s).getUTCDay())) s = addDays(s, 1);
+  }
+  return s;
+}
+
+// ------------------------------------------------------------------ personas
+
+function idNumber(r: Rng, foreign: boolean): string {
+  const L = 'TRWAGMYFPDXBNJZSQVHLCKE';
+  const n = int(r, 1000000, 9999999);
+  return foreign ? `${pick(r, ['X', 'Y', 'Z'])}-${n}-${L[n % 23]}` : `${String(int(r, 10000000, 79999999))}-${L[n % 23]}`;
+}
+
+function alterNumber(n: string): string {
+  const i = n.search(/\d/) + 3;
+  const d = (Number(n[i]) + 3) % 10;
+  return n.slice(0, i) + d + n.slice(i + 1);
+}
+
+function makeLook(r: Rng, o: Origin, sex: 'M' | 'F', age: 0 | 1 | 2, job: Job): Look {
+  const hairStyle: Look['hairStyle'] =
+    sex === 'F'
+      ? o.wrap && chance(r, o.wrap) ? 'wrap' : age === 2 ? pick(r, ['perm', 'bun', 'short'] as const) : pick(r, ['long', 'ponytail', 'bun', 'curly', 'short'] as const)
+      : age === 2 ? pick(r, ['bald', 'short'] as const) : pick(r, ['short', 'short', 'curly', 'quiff', 'bald'] as const);
+  const hair = age === 2 ? pick(r, ['#c9c4cf', '#9a958f', '#bbb']) : pick(r, o.hairs);
+  return {
+    skin: pick(r, o.skins), hair, shirt: pick(r, ['#5a6b7a', '#7a4a4a', '#3c5a3c', '#8a7a5a', '#4a4a6a', '#9a6a3a', '#2f5d7a', '#6a3d5c', '#b86a2a', '#444c66']),
+    hairStyle, face: pick(r, ['oval', 'round', 'long', 'square'] as const), age,
+    eyes: pick(r, ['#3b2a1f', '#4a2f1c', '#2b1d14', '#4b6b3a', '#5f86a8']),
+    brows: pick(r, ['flat', 'flat', 'worried', 'smug'] as const), tired: chance(r, 0.35),
+    beard: sex === 'M' && chance(r, 0.45) ? pick(r, ['full', 'stubble', 'mustache'] as const) : undefined,
+    glasses: chance(r, 0.22) ? pick(r, ['round', 'square'] as const) : undefined,
+    earrings: sex === 'F' && chance(r, 0.6),
+    outfit: job.outfit,
+    accessory: chance(r, 0.18) ? pick(r, sex === 'F' ? (['pearls', 'headphones', 'cap'] as const) : (['cap', 'headphones', 'pin'] as const)) : undefined,
+    accent: pick(r, ['#d8a21f', '#7a3b6e', '#2f6b5a', '#b3261e', '#2f5d7a', '#e8e0cc']),
+  };
+}
+
+export interface GenOptions {
+  day: number;
+  date: string;
+  decreeId: string;
+  /** Domicilios del registro donde se puede meter a alguien (modo infinito). */
+  registry?: Record<string, string[]>;
+}
+
+/** Crea una persona con sus papeles y su cita, y lo registra todo. */
+export function generatePerson(r: Rng, id: string, opt: GenOptions): Appointment {
+  const total = ORIGINS.reduce((t, o) => t + o.weight, 0);
+  let roll = r() * total;
+  const o = ORIGINS.find((x) => (roll -= x.weight) < 0) ?? ORIGINS[0];
+  const sex: 'M' | 'F' = chance(r, 0.5) ? 'M' : 'F';
+  const first = pick(r, sex === 'M' ? o.m : o.f);
+  const surname = o.double ? `${pick(r, o.surnames)} ${pick(r, ES_S)}` : o.country === 'China' ? pick(r, o.surnames) : `${pick(r, o.surnames)}${chance(r, 0.3) ? ` ${pick(r, o.surnames)}` : ''}`;
+  const name = o.country === 'China' ? `${surname} ${first}` : `${first} ${surname}`;
+  const foreign = o.country !== 'España';
+  const nationality = foreign && !(o.nationalized && chance(r, o.nationalized)) ? NAT_CODE[o.country] : 'ESP';
+  const job = pick(r, JOBS);
+  const age: 0 | 1 | 2 = job.old ? 2 : pick(r, [0, 0, 1, 1, 2] as const);
+  const look = makeLook(r, o, sex, age, job);
+  const born = `${Number(opt.date.slice(0, 4)) - (age === 2 ? int(r, 66, 84) : age === 1 ? int(r, 40, 60) : int(r, 20, 38))}-${String(int(r, 1, 12)).padStart(2, '0')}-${String(int(r, 1, 28)).padStart(2, '0')}`;
+  const place = pick(r, o.places);
+  const birth = bp(place, o.country);
+
+  // domicilio
+  let addrId = `g-${id}`;
+  let household = `h-${id}`;
+  if (opt.registry && chance(r, 0.3)) {
+    const crowded = Object.keys(opt.registry);
+    addrId = pick(r, crowded);
+    opt.registry[addrId].push(household);
+  } else ADDRESSES[addrId] = { id: addrId, label: `${pick(r, STREETS)}, ${int(r, 1, 60)}, ${pick(r, ['bajo', '1º', '2º B', '3º A', '4º', 'ático'])}` };
+  const address = ADDRESSES[addrId].label;
+
+  // papeles
+  const num = idNumber(r, nationality !== 'ESP');
+  const decree = DECREES[opt.decreeId];
+  const rules = decree.articles.map((a) => ARTICLES[a].rule);
+  const has = (k: ArticleRule['kind']) => rules.some((x) => x.kind === k);
+  const needsPadron = has('padron') || has('bornIn');
+  const income = chance(r, 0.72) ? int(r, Math.floor(job.min / 10), Math.min(89, Math.floor(job.max / 10))) * 10 : int(r, 90, Math.max(91, Math.floor(job.max / 10) + 1)) * 10;
+  const months = chance(r, 0.5) ? int(r, 1, 14) : int(r, 15, 240);
+  const since = monthsBefore(opt.date, months, int(r, 1, 28));
+  const minor = age < 2 && chance(r, 0.3);
+  const evicted = has('urgency') && chance(r, 0.3);
+  const noPadronDoc = needsPadron && evicted && chance(r, 0.6);
+
+  const fraudKinds = ['tipex', 'numero', 'caducado', 'foto', 'sinsello', 'nombre'] as const;
+  const fraud = opt.day >= 2 && chance(r, opt.day >= 6 ? 0.22 : 0.18) ? pick(r, fraudKinds.filter((k) => (k !== 'sinsello' && k !== 'numero') || (needsPadron && !noPadronDoc))) : undefined;
+  const bribe = opt.day >= 3 && chance(r, 0.12);
+
+  const P = `${id}-`;
+  const docs: DocDef[] = [];
+  const validUntil = fraud === 'caducado' ? addDays(opt.date, -int(r, 12, 400)) : addDays(opt.date, int(r, 200, 3000));
+  const otherLook = fraud === 'foto' ? makeLook(r, pick(r, ORIGINS), sex, age, job) : undefined;
+  docs.push(idCard({ id: `${P}id`, surname, name: first, sex, nationality, born, birthplace: birth, number: num, validUntil, address, photo: otherLook, flaw: otherLook ? 'La foto del documento de identidad no es de la persona que tiene delante.' : undefined }));
+  const realIncome = fraud === 'tipex' ? Math.max(income, 950 + int(r, 0, 25) * 10) : income;
+  const shown = fraud === 'tipex' ? int(r, 60, 88) * 10 : income;
+  docs.push(payslip({
+    id: `${P}ing`, kind: job.pension ? 'Certificado de pensión' : 'Nómina', company: job.company, role: job.role || undefined, dni: num,
+    holder: fraud === 'nombre' ? `${pick(r, sex === 'M' ? o.m : o.f)} ${pick(r, o.surnames)}` : name,
+    amount: shown, tipex: fraud === 'tipex' ? realIncome : undefined,
+    flaw: fraud === 'nombre' ? 'El titular de la nómina no es la persona que solicita.' : undefined,
+  }));
+  if (needsPadron && !noPadronDoc) docs.push(padron({ id: `${P}pad`, holder: name, dni: fraud === 'numero' ? alterNumber(num) : num, address, since, noSeal: fraud === 'sinsello' }));
+  if (evicted) docs.push(eviction(`${P}des`, name, address, `${int(r, 8, 28)}/${opt.date.slice(5, 7)}/${opt.date.slice(0, 4)}`, chance(r, 0.5)));
+  const family = minor ? familyBook(`${P}fam`, `${pick(r, chance(r, 0.5) ? o.m : o.f)} ${surname.split(' ')[0]}`, `${Number(opt.date.slice(0, 4)) - int(r, 2, 14)}-0${int(r, 1, 9)}-1${int(r, 0, 9)}`, name, address) : undefined;
+  if (family) docs.push(family);
+  if (bribe) docs.push(envelope(`${P}sob`, pick(r, [20, 50, 50, 100]), chance(r, 0.4), pick(r, ['«Para el café.»', '«Para muchos cafés.»', '«Por las molestias. Usted ya me entiende.»', '«Mi primo dice que así funciona aquí.»'])));
+  for (const d of docs) DOCS[d.id] = d;
+
+  // lo que dice
+  const job1 = `${job.text}${job.pension ? '' : `. Gano ${shown} € al mes`}${minor ? `, y tengo ${pick(r, ['un crío', 'una niña', 'dos críos'])} en casa` : ''}.`;
+  const intro: string[] = [];
+  intro.push(chance(r, 0.5) ? `Buenos días. ${job1}` : job1);
+  const bigot = !foreign && o.key !== 'gitano' && chance(r, 0.38);
+  if (bigot) intro.push(pick(r, BIGOT));
+  else if (o.prejudice.length && chance(r, 0.85)) intro.push(pick(r, o.prejudice));
+  else if (foreign && nationality === 'ESP') intro.push('Tengo DNI desde hace años. En la cola me han dicho que «eso no es ser español de verdad». ¿Hay un DNI de verdad y otro de mentira?');
+  else intro.push(pick(r, NEUTRAL));
+  if (evicted) intro.push(pick(r, ['Me echan del piso este mes. El casero quiere alquilarlo «a gente de confianza».', 'Tengo un desahucio encima. Lo traigo, por si ayuda.']));
+
+  const qs: Question[] = [];
+  if (noPadronDoc) qs.push({ id: 'padron', ask: '¿Desde cuándo está empadronado/a?', answer: `Desde hace ${months} meses. El certificado lo pedí, pero no me lo han dado todavía.`, declares: { padronMonths: months } });
+  if (family) qs.push({ id: 'cargo', ask: '¿Tiene menores a cargo?', answer: 'Sí. Aquí tiene el libro de familia.', gives: [family.id] });
+  if (family) docs.splice(docs.indexOf(family), 1);
+  if (fraud) qs.push({
+    id: 'papel', ask: '¿Me explica este papel?',
+    answer: {
+      tipex: 'Me equivoqué al rellenarlo. Bueno, me equivoqué a propósito, pero con buena intención.',
+      numero: 'Será un error de la máquina. Las máquinas se equivocan, ¿no? Ustedes sí.',
+      caducado: 'Pedí cita para renovarlo hace meses. Me la dieron para junio. Del año que viene.',
+      foto: 'Soy yo, de joven. Con otra cara, otro pelo y otra nariz. La vida cambia mucho.',
+      sinsello: 'Me lo hizo un primo que trabaja… cerca del Ayuntamiento. Muy cerca.',
+      nombre: 'Es la nómina de mi cuñado. Ganamos lo mismo. Más o menos. Él un poco menos.',
+    }[fraud],
+  });
+  if (bribe) qs.push({ id: 'sobre', ask: '¿Qué es este sobre?', answer: pick(r, ['Un detalle. Aquí todo el mundo lo hace, ¿no? En la tele lo hacen.', 'Nada. Bueno, algo. Bueno, cincuenta. O cien. No lo he contado delante de usted.']) });
+  qs.push({ id: 'origen', ask: foreign ? '¿Cuánto tiempo lleva en España?' : '¿Cuánto tiempo lleva en Valdemora?', answer: foreign ? `${int(r, 3, 22)} años. Mis hijos dicen «tío» y «mola». Ya no tengo vuelta atrás.` : pick(r, ['Toda la vida. Bueno, salvo dos años en Alemania, pero eso es distinto.', 'Desde que me casé. Me casé aquí, me divorcié aquí. Muy de aquí.']) });
+  qs.push({ id: 'trabajo', ask: '¿Cuántas horas trabaja?', answer: pick(r, ['Las que me dejan. Unas cuarenta y cinco; en la nómina pone veinte.', 'Mañana y noche. Por la tarde vengo a ventanillas.', 'Pocas. Por eso estoy aquí.']) });
+
+  const applicant: Applicant = { id, name, household, address: addrId, look, voice: sex === 'F' ? 'f' : 'm', generated: true };
+  APPLICANTS[id] = applicant;
+
+  const variant: CaseVariant = {
+    when: { kind: 'always' }, mode: 'application', intro, docs: docs.map((d) => d.id), questions: qs.slice(0, 2),
+    onStamp: {
+      SI: bigot ? 'Ya era hora de que se lo dieran a uno de aquí.' : pick(r, ['Gracias. De verdad. No sabe lo que es esto.', 'Gracias. Voy a llamar a mi madre. Llora por todo, pero esta vez es por algo bueno.', 'Gracias. Hoy pago la luz.']),
+      NO: bigot ? 'Claro. A mí no. Seguro que al de detrás sí.' : pick(r, ['Ya. Lo de siempre.', 'Vale. Volveré mañana. Mañana será otro decreto.', 'Ni con papeles ni sin papeles. Ya no sé qué papel me falta.']),
+      PROV: 'Gracias. Mañana le traigo el certificado, si me lo dan.',
+    },
+    gift: chance(r, 0.22) ? (() => { const k = pick(r, GIFTS); return { kind: k, label: `${GIFT_LABEL[k]} (de ${first})` }; })() : undefined,
+  };
+  return { id, day: opt.day, applicant: id, variants: [variant] };
+}
+
+// ------------------------------------------------------------------ días del modo infinito
+
+interface RuleTemplate {
+  title: string;
+  rule: ArticleRule;
+  text: string;
+  headline: string;
+  sub: string;
+}
+
+function ruleTemplates(r: Rng): RuleTemplate[] {
+  const ally = pick(r, ['Marruecos', 'Rumanía', 'Ucrania', 'Colombia', 'Senegal', 'China']);
+  const outcast = pick(r, ['Marruecos', 'Rumanía', 'Ecuador', 'Senegal', 'Pakistán', 'Nigeria']);
+  return [
+    { title: 'Prioridad nacional (bis)', rule: { kind: 'nationality', allow: ['ESP'] }, text: 'Solo cobran las personas con **nacionalidad española (DNI)**. Las tarjetas de residencia **no dan derecho**.', headline: 'VUELVE LA PRIORIDAD NACIONAL: «ESTA VEZ CON OTRA LETRA»', sub: 'El alcalde reintroduce el criterio tumbado por Bruselas «cambiando la tipografía».' },
+    { title: 'Europeos de bien', rule: { kind: 'nationality', allow: ['ESP', 'ROU', 'UKR'] }, text: 'Pueden cobrar las nacionalidades **española, rumana y ucraniana**. El resto **no tiene derecho**. «Europeos de bien», según el preámbulo.', headline: '«EUROPEOS DE BIEN»: LA AYUDA SE ABRE A RUMANOS Y UCRANIANOS', sub: 'La concejalía explica que «se parecen más a nosotros». Los rumanos, que la semana pasada robaban cobre, hoy son «familia europea».' },
+    { title: `Convenio con ${ally}`, rule: { kind: 'padron', min: 6, minForeign: 12, byCountry: { [ally]: 0, 'España': 12 } }, text: `Seis meses de padrón; **doce si nació fuera**. Los nacidos en **${ally}** quedan **exentos** por convenio. Los nacidos en **España**, por reciprocidad, **doce meses**.`, headline: `NUEVO CONVENIO CON ${ally.toUpperCase()}: EXENTOS DEL PADRÓN`, sub: `A cambio de un acuerdo comercial, los nacidos en ${ally} pasan sin padrón. El barrio, otra vez, en pie de guerra.` },
+    { title: `Cupo de ${outcast}`, rule: { kind: 'padron', min: 6, minForeign: 12, byCountry: { [outcast]: 36 } }, text: `Seis meses de padrón; **doce si nació fuera**. Los nacidos en **${outcast}** necesitan **treinta y seis meses** «por motivos estadísticos».`, headline: `«MOTIVOS ESTADÍSTICOS»: TRES AÑOS DE PADRÓN PARA LOS NACIDOS EN ${outcast.toUpperCase()}`, sub: 'El concejal no sabe explicar qué estadística. «Una que vi», precisa.' },
+    { title: 'Arraigo de sangre (reformado)', rule: { kind: 'bornIn', local: true, orPadronMonths: 120 }, text: 'Solo cobran los **nacidos en Valdemora** o con **diez años de padrón**.', headline: 'EL ARRAIGO DE SANGRE VUELVE «REFORMADO»', sub: 'La reforma consiste en cambiar la fecha del decreto. El Constitucional tardará un mes en enterarse.' },
+    { title: 'Nacidos en España', rule: { kind: 'bornIn', countries: ['España'], orPadronMonths: 60 }, text: 'Solo cobran los **nacidos en España** o quienes acrediten **cinco años (60 meses) de padrón**. Tener DNI **no basta**.', headline: '«ESPAÑOL ES QUIEN NACE AQUÍ»: EL DNI YA NO BASTA', sub: 'Los nacionalizados descubren que eran españoles «a prueba». Un notario dimite en directo.' },
+    { title: 'Integración acelerada', rule: { kind: 'padron', min: 3, minForeign: 24 }, text: 'Tres meses de padrón para los nacidos en España; **veinticuatro** para los nacidos fuera. «Acelerada» se refiere a los nacidos en España.', headline: 'INTEGRACIÓN ACELERADA (PARA LOS YA INTEGRADOS)', sub: 'El Gobierno local rebaja el padrón «a los de casa» y lo dobla a los demás. Lo llama «equilibrio».' },
+  ];
+}
+
+const ENDLESS_SMALL = [
+  'Encuesta: el 71 % cree que el decreto de hoy es injusto. El 71 % no sabe cuál es.',
+  'Doña Remedios, jefa de sección, pide la ayuda al alquiler. Se la deniega su propio decreto.',
+  'La ventanilla 3 sigue cerrada «por reorganización». Ya tiene su propia página de fans.',
+  'Sube el alquiler otro 4 %. Los expertos culpan a la luna.',
+  'La Asociación Vecinal pide «más mano dura». No especifica con quién.',
+  'Un vecino denuncia a otro por «parecer de fuera». Resultan ser gemelos.',
+];
+
+/** Crea el día `n` del modo infinito (decreto, sucesos, gente) y lo registra. */
+function generateEndlessDay(seed: number, n: number): void {
+  const r = mulberry(seed * 7919 + n * 104729);
+  const date = dateOfDay(n);
+  const templates = ruleTemplates(r);
+  const main = pick(r, templates);
+  const below = pick(r, [800, 850, 900, 950]);
+  const did = `D${String(n).padStart(2, '0')}`;
+  const mk = (suffix: string, num: string, title: string, text: string, rule: ArticleRule) => {
+    const id = `g${n}-${suffix}`;
+    ARTICLES[id] = { id, num, title, text, rule };
+    return id;
+  };
+  const arts: string[] = ['art-validez'];
+  const changed: string[] = [];
+  const inc = below === 900 ? 'art-ingresos' : mk('ing', '2', `Umbral de ingresos (${below} €)`, `Ayuda de **200 €** si los ingresos mensuales son **inferiores a ${below} €**.`, { kind: 'income', below });
+  arts.push(inc);
+  if (inc !== 'art-ingresos') changed.push(inc);
+  const mainId = mk('main', '3', main.title, main.text, main.rule);
+  arts.push(mainId);
+  changed.push(mainId);
+  const padronRule = main.rule.kind === 'padron';
+  if (padronRule) { arts.push('art-menor'); if (chance(r, 0.6)) arts.push('art-urgencia'); }
+  let registry: Record<string, string[]> | undefined;
+  const deskDocs: string[] = [];
+  if (chance(r, 0.35)) {
+    arts.push('art-domicilio', 'art-municipal');
+    registry = { 'c-esperanza-14': ['h-ndiaye', 'h-camara', 'h-ruiz-ortiz'], 'c-olmo-1': ['h-prats', 'h-lozano'] };
+    deskDocs.push(`g${n}-registro`, 'listado-municipal');
+  }
+  DECREES[did] = {
+    id: did, day: n, title: `Decreto ${String(n).padStart(2, '0')} · ${main.title}`, articles: arts, changed,
+    preamble: pick(r, ['Deroga lo de ayer, que derogaba lo de anteayer.', 'Aprobado en pleno extraordinario a las 7:45.', 'Redactado durante el desayuno. Se nota.']),
+    circular: pick(r, ['«Aplíquese con rigor y sin preguntas.»', '«Si no lo entiende, aplíquelo más fuerte.»', '«Mañana habrá otro. No se encariñe.»']),
+  };
+  if (!DECREE_ORDER.includes(did)) DECREE_ORDER.push(did);
+
+  const appts: Appointment[] = [];
+  const opt: GenOptions = { day: n, date, decreeId: did, registry };
+  for (let i = 0; i < 7; i++) appts.push(generatePerson(r, `g${n}p${i}`, opt));
+  if (registry) {
+    DOCS[`g${n}-registro`] = {
+      id: `g${n}-registro`, type: 'registro', title: `Registro de solicitudes por domicilio · ${date.slice(8)}/${date.slice(5, 7)}`,
+      lines: [...Object.entries(registry).map(([a, hs]) => [ADDRESSES[a].label.replace(/ \(.*\)/, ''), `${new Set(hs).size} hogares`] as [string, string]), ['Resto de domicilios', '1 hogar']],
+      footer: 'Recuento cerrado a las 08:00. Válido para todo el turno.',
+    };
+  }
+  APPOINTMENTS.push(...appts);
+  DAYS[n] = {
+    day: n, date, dateLabel: label(date), decree: did, deskDocs, addressRegistry: registry,
+    morning: [`Día ${n} en la ventanilla. Ya ha perdido la cuenta de los decretos.`, 'Lea el libro antes de abrir: hoy manda el artículo 3.'],
+    event: { paper: 'LA GACETA DEL BARRIO', headline: main.headline, sub: main.sub, small: [pick(r, ENDLESS_SMALL), pick(r, ENDLESS_SMALL)] },
+    memo: ['JEFATURA DE SECCIÓN · CIRCULAR INTERNA', pick(r, ['Arriba están contentos. Abajo, en la cola, menos.', 'La cola ha bajado. Nadie sabe si por el decreto o por el frío.', 'Inspección ha pedido los sobres de la semana. Usted sabrá.']), 'Recuerde: los papeles falsos se deniegan por el artículo 1, sea quien sea quien los traiga.'],
+    homeLine: pick(r, ['Tu madre ya no pregunta qué tal el trabajo.', 'En la tele, otro decreto. Tu madre apaga la tele.', 'Cenas mirando el libro de decretos. Por si acaso.']),
+    chatter: [...Object.values(DAYS).filter((d) => d.day <= CAMPAIGN_DAYS).flatMap((d) => d.chatter)].sort(() => r() - 0.5).slice(0, 8),
+  };
+}
+
+// ------------------------------------------------------------------ registro
+
+let built = new Set<number>();
+let builtSeed: number | null = null;
+
+/** Garantiza que existen todos los días hasta `upTo` con la semilla de la partida. */
+export function ensureWorld(seed: number, upTo: number): void {
+  if (builtSeed !== null && builtSeed !== seed) resetGenerated();
+  builtSeed = seed;
+  for (let n = 1; n <= upTo; n++) {
+    if (built.has(n)) continue;
+    built.add(n);
+    if (n <= CAMPAIGN_DAYS) {
+      const r = mulberry(seed * 31 + n * 977);
+      const day = DAYS[n];
+      const story = APPOINTMENTS.filter((a) => a.day === n);
+      for (let i = 0; i < (EXTRA_PEOPLE[n] ?? 0); i++) {
+        const a = generatePerson(r, `g${n}p${i}`, { day: n, date: day.date, decreeId: day.decree });
+        // se intercalan entre los personajes fijos (nunca delante del primero)
+        const at = APPOINTMENTS.indexOf(story[Math.min(story.length - 1, 1 + i * 2)]) + 1;
+        APPOINTMENTS.splice(at, 0, a);
+      }
+    } else generateEndlessDay(seed, n);
+  }
+}
+
+const STORY_APPTS = new Set(APPOINTMENTS.map((a) => a.id));
+const STORY_DAYS = new Set(Object.keys(DAYS).map(Number));
+
+/** Quita todo lo generado (al empezar partida nueva con otra semilla). */
+export function resetGenerated(): void {
+  for (let i = APPOINTMENTS.length - 1; i >= 0; i--) if (!STORY_APPTS.has(APPOINTMENTS[i].id)) APPOINTMENTS.splice(i, 1);
+  for (const k of Object.keys(DAYS).map(Number)) if (!STORY_DAYS.has(k)) delete DAYS[k];
+  for (const k of Object.keys(APPLICANTS)) if (APPLICANTS[k].generated) delete APPLICANTS[k];
+  built = new Set();
+  builtSeed = null;
+}

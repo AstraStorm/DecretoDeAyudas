@@ -1,0 +1,56 @@
+// Voces de la gente con la síntesis de voz del navegador (en español si la hay).
+// Cada persona tiene su tono y velocidad; se puede apagar (tecla V).
+import type { Applicant } from '../engine/types';
+import { voicePitch } from './sfx';
+
+const KEY = 'decreto-de-manana.voices.v1';
+let enabled = (() => { try { return localStorage.getItem(KEY) !== 'off'; } catch { return true; } })();
+const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
+
+const FEMALE = /helena|laura|elvira|sabina|monica|mónica|paulina|lucia|lucía|dalia|elena|conchita|female|mujer|ximena|triana|irene|abril|esperanza/i;
+const MALE = /pablo|raul|raúl|alvaro|álvaro|jorge|diego|enrique|male|hombre|dario|darío|arnau|gonzalo|tomas|tomás/i;
+
+function spanishVoices(): SpeechSynthesisVoice[] {
+  const all = synth?.getVoices() ?? [];
+  const es = all.filter((v) => v.lang.toLowerCase().startsWith('es'));
+  // primero las de España, luego el resto del español
+  return [...es.filter((v) => /es-es/i.test(v.lang)), ...es.filter((v) => !/es-es/i.test(v.lang))];
+}
+
+function voiceFor(a: Applicant): SpeechSynthesisVoice | undefined {
+  const vs = spanishVoices();
+  if (!vs.length) return undefined;
+  const want = a.voice === 'm' ? MALE : FEMALE;
+  const matching = vs.filter((v) => want.test(v.name));
+  const pool = matching.length ? matching : vs;
+  return pool[voicePitch(a.id) % pool.length];
+}
+
+export const voices = {
+  available: () => !!synth,
+  isOn: () => enabled && !!synth,
+  toggle(): boolean {
+    enabled = !enabled;
+    try { localStorage.setItem(KEY, enabled ? 'on' : 'off'); } catch { /* sin almacenamiento */ }
+    if (!enabled) synth?.cancel();
+    return enabled;
+  },
+  /** Dice una frase con la voz de la persona (se encola tras las anteriores). */
+  say(text: string, a: Applicant): void {
+    if (!enabled || !synth) return;
+    const u = new SpeechSynthesisUtterance(text.replace(/[«»]/g, ''));
+    u.lang = 'es-ES';
+    const v = voiceFor(a);
+    if (v) u.voice = v;
+    const p = voicePitch(a.id);
+    // tono 0.75–1.35 según la persona; las voces masculinas un poco más graves
+    u.pitch = Math.min(1.6, Math.max(0.6, (p - 170) / 230 + (a.voice === 'm' ? 0.7 : 0.95)));
+    u.rate = 1.02 + ((p % 5) - 2) * 0.04;
+    u.volume = 0.9;
+    synth.speak(u);
+  },
+  stop(): void { synth?.cancel(); },
+};
+
+// algunos navegadores cargan las voces tarde
+synth?.addEventListener?.('voiceschanged', () => undefined);

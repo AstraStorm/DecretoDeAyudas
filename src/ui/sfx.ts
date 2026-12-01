@@ -154,6 +154,16 @@ export const sfx = {
     tone(100, 0.25, { type: 'sine', gain: 0.05, attack: 0.02 });
     tone(200, 0.2, { type: 'sine', gain: 0.02, attack: 0.02 });
   },
+  /** Impresora matricial escupiendo un burofax. */
+  printer(): void {
+    for (let i = 0; i < 14; i++) noise(0.035, { filter: 'bandpass', freq: 2200 + (i % 3) * 400, q: 3, gain: 0.16, delay: i * 0.075 });
+    noise(0.25, { filter: 'bandpass', freq: 900, to: 2600, q: 0.8, gain: 0.18, delay: 1.1 });
+  },
+  /** Chincheta clavando un dibujo en la pared. */
+  pin(): void {
+    tone(1900, 0.03, { type: 'triangle', gain: 0.1 });
+    noise(0.04, { filter: 'lowpass', freq: 900, gain: 0.2, delay: 0.02 });
+  },
   tick(): void {
     tone(2200, 0.012, { type: 'square', gain: 0.03 });
   },

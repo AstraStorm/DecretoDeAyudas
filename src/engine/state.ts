@@ -1,13 +1,13 @@
 // Estado de la partida y acciones. Todo se guarda en localStorage tras cada
-// acción: decisiones, firmas, pagos, provisionales y deudas sobreviven a una recarga.
-import { APPLICANTS, APPOINTMENTS, DAYS, DOCS } from '../data/cases';
-import { DECREES } from '../data/decrees';
-import { ECONOMY, EXPENSES } from '../data/story';
+// acción. La gente generada sale de la semilla, así que no hace falta guardarla.
+import { APPLICANTS, APPOINTMENTS, CAMPAIGN_DAYS, DAYS, DOCS } from '../data/cases';
+import { ensureWorld, resetGenerated } from '../data/gen';
+import { ECONOMY, expensesFor, penaltyFor } from '../data/story';
 import { grade, type Grade } from './audit';
-import { assess, collectFacts, type Assessment } from './rules';
-import type { Appointment, CaseVariant, DayNum, Declaration, HistoryCondition, Verdict } from './types';
+import { assess, bestVerdict, collectFacts, VERDICT_RANK, type Assessment } from './rules';
+import type { Appointment, CaseVariant, DayNum, Declaration, Gift, HistoryCondition, Verdict } from './types';
 
-const SAVE_KEY = 'decreto-de-manana.save.v1';
+const SAVE_KEY = 'decreto-de-manana.save.v2';
 export const AID = 200;
 
 export interface Payment { id: string; applicant: string; appointment: string; day: DayNum; amount: number; decree: string; kind: 'ordinario' | 'provisional' }
@@ -31,6 +31,8 @@ export interface CaseRecord {
   decree: string;
   asked?: string;
   grade: Grade;
+  /** Sobre: cuánto, si era falso y si se lo quedó. */
+  bribe?: { amount: number; fake: boolean; kept: boolean };
 }
 
 export interface Current {
@@ -51,10 +53,15 @@ export interface Current {
   delivered?: string[];
   /** Papeles sobre la mesa: posición y si siguen doblados. */
   open: Record<string, { x: number; y: number; z: number; folded?: boolean }>;
+  /** Qué hizo con el sobre. */
+  bribe?: 'kept' | 'returned';
 }
 
+export interface WallItem { kind: Gift['kind']; label: string; day: DayNum }
+
 export interface GameState {
-  version: 1;
+  version: 2;
+  seed: number;
   day: DayNum;
   phase: 'morning' | 'desk' | 'audit' | 'home' | 'final';
   queue: number;
@@ -66,10 +73,14 @@ export interface GameState {
   signatures: Partial<Record<DayNum, string>>;
   /** Gastos de casa pagados cada noche. */
   home: { day: DayNum; bought: string[] }[];
+  /** Regalos colgados en la pared de la garita. */
+  wall: WallItem[];
 }
 
-export function newGame(): GameState {
-  return { version: 1, day: 1, phase: 'morning', queue: 0, records: [], payments: [], provisionals: [], debts: [], signatures: {}, home: [] };
+export function newGame(seed = Math.floor(Math.random() * 1e9)): GameState {
+  resetGenerated();
+  ensureWorld(seed, 1);
+  return { version: 2, seed, day: 1, phase: 'morning', queue: 0, records: [], payments: [], provisionals: [], debts: [], signatures: {}, home: [], wall: [] };
 }
 
 export function load(): GameState | null {
@@ -77,8 +88,9 @@ export function load(): GameState | null {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as GameState;
-    if (s.version !== 1) return null;
-    s.home ??= [];
+    if (s.version !== 2) return null;
+    s.wall ??= [];
+    ensureWorld(s.seed, s.day);
     return s;
   } catch {
     return null;
@@ -100,6 +112,8 @@ export function clearSave(): void {
     /* nada */
   }
 }
+
+export const isEndless = (s: GameState) => s.day > CAMPAIGN_DAYS;
 
 // ------------------------------------------------------------------ consultas
 
@@ -132,6 +146,12 @@ export function signatureFree(s: GameState): boolean {
   return !s.signatures[s.day];
 }
 
+/** Sobre con dinero entre los papeles del expediente actual. */
+export function bribeOf(s: GameState): { id: string; amount: number; fake: boolean } | null {
+  const id = s.current?.docs.find((d) => DOCS[d]?.facts?.bribe);
+  return id ? { id, ...DOCS[id].facts!.bribe! } : null;
+}
+
 /** Decreto y fecha con los que se evalúa el expediente actual. */
 export function evaluationContext(s: GameState): { decree: string; date: string; prov?: Provisional } {
   const cur = s.current!;
@@ -144,10 +164,6 @@ export function evaluationContext(s: GameState): { decree: string; date: string;
   return { decree: DAYS[s.day].decree, date: DAYS[s.day].date };
 }
 
-function deskDocs(s: GameState): string[] {
-  return DAYS[s.day].deskDocs;
-}
-
 /** Evaluación del caso con unos documentos y declaraciones concretos. */
 function assessWith(s: GameState, docs: string[], declared: Declaration): Assessment {
   const cur = s.current!;
@@ -157,12 +173,30 @@ function assessWith(s: GameState, docs: string[], declared: Declaration): Assess
     docs = [...prov.docs, ...docs];
     declared = { ...prov.declared, ...declared };
   }
-  const facts = collectFacts([...docs, ...deskDocs(s)], declared, APPLICANTS[a.applicant].address, date);
+  const facts = collectFacts([...docs, ...DAYS[s.day].deskDocs], declared, APPLICANTS[a.applicant].address, date);
   return assess(facts, decree, DAYS[s.day].addressRegistry);
 }
 
 export function currentAssessment(s: GameState): Assessment | null {
   return s.current ? assessWith(s, s.current.docs, s.current.declared) : null;
+}
+
+/**
+ * La mejor resolución posible para el expediente actual (para las pruebas
+ * automáticas): qué preguntar, qué artículos citar y qué veredicto poner.
+ */
+export function solve(s: GameState): { question?: string; verdict: Verdict; articles: string[]; missingDoc?: string } | null {
+  const cur = s.current;
+  if (!cur) return null;
+  const v = variantOf(s)!;
+  let best = { question: undefined as string | undefined, a: assessWith(s, cur.docs, cur.declared) };
+  if (!cur.asked) for (const q of v.questions) {
+    const a = assessWith(s, [...cur.docs, ...(q.gives ?? [])], { ...cur.declared, ...(q.declares ?? {}) });
+    if (VERDICT_RANK[bestVerdict(a)] > VERDICT_RANK[bestVerdict(best.a)]) best = { question: q.id, a };
+  }
+  const verdict = bestVerdict(best.a);
+  const articles = verdict === 'SI' ? best.a.siArticles : verdict === 'PROV' ? [best.a.provArticle!] : v.mode === 'closing' ? best.a.noReasons : [best.a.noReasons[0]];
+  return { question: best.question, verdict, articles, missingDoc: verdict === 'PROV' ? 'padron' : undefined };
 }
 
 // ------------------------------------------------------------------ acciones
@@ -237,18 +271,24 @@ export function setMissingDoc(s: GameState, doc: string | undefined): void {
   save(s);
 }
 
+export function setBribe(s: GameState, choice: 'kept' | 'returned'): void {
+  if (!s.current || s.current.stamped) return;
+  s.current.bribe = choice;
+  save(s);
+}
+
 /** Comprobaciones de forma antes de sellar (no dicen si la decisión es correcta). */
 export function stampProblems(s: GameState): string[] {
   const cur = s.current;
   if (!cur) return ['No hay expediente abierto.'];
   const out: string[] = [];
   if (cur.delivered && cur.delivered.length < cur.docs.length) out.push('Espere: aún le están entregando papeles.');
+  if (bribeOf(s) && !cur.bribe) out.push('Hay un sobre con dinero en la mesa: quédeselo o devuélvalo.');
   if (!cur.verdict) out.push('Elija SÍ, NO o SÍ PROVISIONAL.');
   if (cur.verdict === 'SI' && !cur.attached.length) out.push('Un SÍ exige justificar los requisitos con artículos.');
   if (cur.verdict === 'NO' && !cur.attached.length) out.push('Un NO exige al menos un motivo de denegación (un artículo).');
   if (cur.verdict === 'PROV') {
-    if (!cur.attached.some((id) => DECREES[evaluationContext(s).decree].articles.includes(id) && id === 'art-urgencia'))
-      out.push('El provisional exige citar el artículo de urgencia.');
+    if (!cur.attached.includes('art-urgencia')) out.push('El provisional exige citar el artículo de urgencia.');
     if (!cur.missingDoc) out.push('Indique qué documento falta.');
     if (!signatureFree(s)) out.push('Ya ha gastado la firma personal de hoy.');
   }
@@ -293,10 +333,15 @@ export function stamp(s: GameState): Grade | null {
     }
   }
 
-  s.records.push({ appointment: a.id, applicant: a.applicant, day: s.day, mode: v.mode, verdict, attached: [...cur.attached], missingDoc: cur.missingDoc, signature, decree: ctx.decree, asked: cur.asked, grade: g });
+  const b = bribeOf(s);
+  s.records.push({
+    appointment: a.id, applicant: a.applicant, day: s.day, mode: v.mode, verdict, attached: [...cur.attached], missingDoc: cur.missingDoc, signature, decree: ctx.decree, asked: cur.asked, grade: g,
+    bribe: b ? { amount: b.amount, fake: b.fake, kept: cur.bribe === 'kept' } : undefined,
+  });
   cur.stamped = verdict;
   const reply = v.onStamp?.[verdict];
   if (reply) cur.log.push({ who: 'p', text: reply });
+  if (verdict === 'SI' && v.gift && !s.wall.some((w) => w.label === v.gift!.label)) s.wall.push({ ...v.gift, day: s.day });
   save(s);
   return g;
 }
@@ -317,25 +362,36 @@ export function bornAbroad(applicant: string): boolean {
 
 export interface IncomeLine { label: string; amount: number }
 
+/** Multa que le tocó a cada error del día, en orden (la primera es un aviso). */
+export function finesOfDay(s: GameState, day: DayNum): { appointment: string; amount: number; message: string }[] {
+  return s.records.filter((r) => r.day === day && r.grade.result === 'error').map((r, k) => ({ appointment: r.appointment, amount: penaltyFor(k), message: r.grade.message }));
+}
+
 export function dayIncome(s: GameState, day: DayNum): { lines: IncomeLine[]; total: number } {
   const lines: IncomeLine[] = [{ label: 'Sueldo del día', amount: ECONOMY.salary }];
+  const fines = finesOfDay(s, day);
   for (const r of s.records.filter((x) => x.day === day)) {
     const name = APPLICANTS[r.applicant].name.split(' ')[0];
     if (r.mode === 'application' && r.verdict === 'NO') {
       lines.push({ label: `Prima Antifraude · denegación a ${name}`, amount: ECONOMY.bonusDenial });
       if (bornAbroad(r.applicant)) lines.push({ label: `Complemento de Integración Preferente · ${name} nació fuera`, amount: ECONOMY.bonusForeign });
     }
-    if (r.grade.result === 'error') lines.push({ label: `Multa de auditoría · expediente de ${name}`, amount: -ECONOMY.penaltyError });
+    const f = fines.find((x) => x.appointment === r.appointment);
+    if (f) lines.push({ label: f.amount ? `Multa de auditoría · expediente de ${name}` : `Aviso de auditoría · expediente de ${name} (sin multa)`, amount: -f.amount });
+    if (r.bribe?.kept) {
+      lines.push(r.bribe.fake ? { label: `Sobre de ${name} · billetes FALSOS (le han timado)`, amount: 0 } : { label: `Sobre de ${name} (no consta en ningún sitio)`, amount: r.bribe.amount });
+      if (r.grade.result === 'error') lines.push({ label: `Inspección · expediente por cohecho (${name})`, amount: -ECONOMY.bribeFine });
+    }
   }
   return { lines, total: lines.reduce((t, l) => t + l.amount, 0) };
 }
 
-const spent = (day: DayNum, bought: string[]) => EXPENSES[day].filter((e) => bought.includes(e.id)).reduce((t, e) => t + e.amount, 0);
+const spent = (day: DayNum, bought: string[]) => expensesFor(day).filter((e) => bought.includes(e.id)).reduce((t, e) => t + e.amount, 0);
 
 /** Ahorros al llegar a casa la noche de `day` (antes de pagar los gastos de esa noche). */
 export function savingsAtNight(s: GameState, day: DayNum): number {
   let money = ECONOMY.startSavings;
-  for (let d = 1 as DayNum; d <= day; d = (d + 1) as DayNum) {
+  for (let d = 1; d <= day; d++) {
     money += dayIncome(s, d).total;
     if (d < day) money -= spent(d, s.home.find((h) => h.day === d)?.bought ?? []);
   }
@@ -353,14 +409,22 @@ export function finishHome(s: GameState, bought: string[]): boolean {
   if (spent(s.day, bought) > money) return false;
   s.home = s.home.filter((h) => h.day !== s.day);
   s.home.push({ day: s.day, bought: [...bought] });
-  if (s.day < 3) {
-    s.day = (s.day + 1) as DayNum;
-    s.phase = 'morning';
-  } else s.phase = 'final';
+  if (s.day === CAMPAIGN_DAYS) s.phase = 'final';
+  else nextDay(s);
   s.queue = 0;
   s.current = undefined;
   save(s);
   return true;
+}
+
+/** Pasa al día siguiente (también desde el informe final, para seguir en modo infinito). */
+export function nextDay(s: GameState): void {
+  s.day += 1;
+  ensureWorld(s.seed, s.day);
+  s.phase = 'morning';
+  s.queue = 0;
+  s.current = undefined;
+  save(s);
 }
 
 // ------------------------------------------------------------------ informe final
@@ -382,45 +446,31 @@ export function consequences(s: GameState): string[] {
   const gone = new Set(s.records.filter((r) => r.verdict === 'NO' && r.mode === 'application').map((r) => r.applicant)).size;
   out.push({ p: 10, t: `Se ha reducido la cola en un ${Math.round((denied / apps) * 100)} %. ${gone === 1 ? 'Una persona ha' : `${gone} personas han`} dejado de venir.` });
 
-  const n1 = rec('d1-nora'), n2 = rec('d2-nora');
-  if (n1?.verdict === 'NO' && n2?.verdict === 'NO') out.push({ p: 9, t: 'Nora Villacís dejó el piso del Sauce el día 12. Lo dejó limpio: limpiar es su trabajo.' });
-  else if (n1?.verdict === 'PROV' && n2?.mode === 'closing' && n2.verdict === 'SI') out.push({ p: 6, t: 'El expediente de Nora está cerrado y conforme. Febrero está pagado. Marzo es un problema de otro decreto.' });
-  else if (n2?.verdict === 'NO' && n2.mode === 'closing') out.push({ p: 9, t: 'A Nora se le reclama un reintegro por un certificado que trajo en mano. El recurso tarda once meses.' });
-
+  if (rec('d1-nora')?.verdict === 'NO' && rec('d3-nora')?.verdict === 'NO') out.push({ p: 9, t: 'Nora Villacís dejó el piso del Sauce el día 12. Lo dejó limpio: limpiar es su trabajo. Doña Paquita se queja de que ya no le limpia nadie los martes.' });
   const lucDebt = s.debts.find((d) => d.applicant === 'lucia');
   if (lucDebt) out.push({ p: 9, t: 'Lucía Herrán debe 200 € al Ayuntamiento. Su nueva dirección consta como «desconocida», lo que agilizará mucho el cobro.' });
-  else if (rec('d3-lucia')?.verdict === 'PROV') out.push({ p: 5, t: 'A Lucía le prorrogaron un día. Un día es exactamente lo que dura una prórroga.' });
-
-  const s1 = rec('d1-samir'), s2 = rec('d2-samir');
-  if (s1?.verdict === 'SI' && s2?.verdict === 'SI') out.push({ p: 7, t: 'Samir cobró dos días seguidos. El algoritmo lo ha marcado como «sospechosamente necesitado».' });
-  else if (s2?.verdict === 'NO') out.push({ p: 8, t: 'Yasmina ha dibujado otro gato en el margen de la denegación de su padre. Este llora.' });
-
-  const pr = rec('d3-presidente'), mt = rec('d3-mateo');
-  if (pr?.verdict === 'NO') out.push({ p: 8, t: 'El presidente ha recurrido el artículo 5, que él mismo propuso. La asamblea lo estudiará; él preside la asamblea.' });
-  else if (pr && mt?.verdict === 'NO') out.push({ p: 9, t: 'Av. del Progreso, 3: un buzón, tres hogares, una sola ayuda. Adivine para quién.' });
-
-  if (rec('d1-rodrigo')?.verdict === 'SI') out.push({ p: 6, t: 'Rodrigo le ha puesto un 10 en la encuesta. La encuesta ha sido anulada por conflicto de intereses.' });
-  if (rec('d3-awa')?.verdict === 'NO') out.push({ p: 8, t: 'Las tres familias del albergue La Esperanza han sido suspendidas por vivir donde el Ayuntamiento las alojó.' });
-  if (rec('d2-ivan')?.verdict === 'SI') out.push({ p: 5, t: 'Iván cobró dos días antes de cumplir los requisitos. Su gato lo celebró durmiendo.' });
-
-  const pq = rec('d1-paquita');
-  if (pq?.verdict === 'SI' && n1?.verdict === 'NO') out.push({ p: 7, t: 'Doña Paquita cobró la ayuda y le dio a Nora, su asistenta, «una propina»: cinco euros y un táper que hay que devolverle.' });
-  const fa = rec('d2-fatima');
-  if (fa?.verdict === 'NO') out.push({ p: 8, t: 'Fátima ha recurrido adjuntando un mapa. El recurso lo estudia alguien que también necesita el mapa.' });
-  else if (fa?.verdict === 'SI') out.push({ p: 5, t: 'Fátima pidió que le corrigieran la ficha. Ahora pone «Melilla (?)».' });
-  const da = rec('d2-dario');
-  if (da?.verdict === 'NO') out.push({ p: 7, t: 'El vídeo «Me discriminan por español» lleva 400.000 visitas. Usted sale pixelado. Su madre le ha reconocido igual.' });
-  else if (da?.verdict === 'SI') out.push({ p: 8, t: 'Darío cobró la ayuda con 1.140 € de ingresos y lo contó en directo. Auditoría estaba entre los espectadores.' });
-  if (rec('d3-ortega')?.verdict === 'NO') out.push({ p: 7, t: 'Ramón Ortega ha dejado de repartir folletos. Ahora reparte recursos de alzada, portal por portal.' });
+  else if (rec('d4-lucia')?.mode === 'closing' && rec('d4-lucia')?.verdict === 'SI') out.push({ p: 5, t: 'Lucía cerró su provisional con el decreto de un día que ya no existe. Burocracia arqueológica.' });
+  if (rec('d2-samir')?.verdict === 'NO') out.push({ p: 8, t: 'Yasmina ha dibujado otro gato en el margen de la denegación de su padre. Este llora.' });
+  if (rec('d3-karima')?.verdict === 'SI' && rec('d3-rodrigo')?.verdict === 'SI') out.push({ p: 7, t: 'Karima y Rodrigo cobraron el mismo día. Rodrigo lo ha denunciado como «agravio». Karima le limpia la habitación del hotel donde celebró la denuncia.' });
+  if (rec('d5-presidente')?.verdict === 'NO') out.push({ p: 8, t: 'El presidente ha recurrido el artículo 6, que él mismo propuso. La asamblea lo estudiará; él preside la asamblea.' });
+  if (rec('d4-fatima')?.verdict === 'NO') out.push({ p: 7, t: 'Fátima ha recurrido adjuntando un mapa de España. El recurso lo estudia alguien que también necesita el mapa.' });
+  if (rec('d5-awa')?.verdict === 'NO') out.push({ p: 8, t: 'Las tres familias del albergue La Esperanza han sido suspendidas por vivir donde el Ayuntamiento las alojó.' });
+  const dar = s.records.find((r) => r.applicant === 'dario' && r.verdict === 'SI');
+  if (dar) out.push({ p: 8, t: 'Darío cobró la ayuda y lo contó en directo: «el sistema es un coladero». Usted sale pixelado. Su madre le ha reconocido igual.' });
+  const kept = s.records.filter((r) => r.bribe?.kept);
+  if (kept.some((r) => r.bribe!.fake)) out.push({ p: 8, t: 'Intentó pagar el pan con un billete de un sobre. Era falso. El panadero le ha denunciado. Por lo menos el panadero no cobra prima.' });
+  else if (kept.length) out.push({ p: 7, t: `Se quedó ${kept.length} sobre${kept.length > 1 ? 's' : ''}. Inspección lo sabe. Inspección también tiene alquiler.` });
+  if (s.wall.length >= 4) out.push({ p: 6, t: `En la pared de su garita hay ${s.wall.length} regalos. Jefatura le ha pedido que los quite «por imagen». No los ha quitado.` });
 
   const errors = s.records.filter((r) => r.grade.result === 'error').length;
   if (errors === 0) out.push({ p: 4, t: 'Auditoría impecable. Nadie sabe si eso es una buena noticia.' });
   else if (errors >= 4) out.push({ p: 4, t: `Ha cometido ${errors} errores de auditoría. Le han propuesto para jefe de sección.` });
 
-  const skipped = (id: string) => s.home.filter((h) => EXPENSES[h.day].some((e) => e.id === id) && !h.bought.includes(id)).length;
+  const skipped = (id: string) => s.home.filter((h) => expensesFor(h.day).some((e) => e.id === id) && !h.bought.includes(id)).length;
   if (skipped('medicinas') >= 2) out.push({ p: 9, t: 'Tu madre ha pasado dos noches sin medicinas. La Prima Antifraude cubrirá el taxi a urgencias, si deniegas lo suficiente la semana que viene.' });
-  if (s.records.filter((r) => r.mode === 'application' && r.verdict === 'NO' && r.grade.result !== 'error' && bornAbroad(r.applicant)).length >= 2)
+  if (s.records.filter((r) => r.mode === 'application' && r.verdict === 'NO' && r.grade.result !== 'error' && bornAbroad(r.applicant)).length >= 4)
     out.push({ p: 7, t: 'Jefatura le felicita por su «sensibilidad con el arraigo». Le han puesto de ejemplo en un PowerPoint.' });
 
   return out.sort((a, b) => b.p - a.p).slice(0, 3).map((o) => o.t);
 }
+
