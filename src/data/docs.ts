@@ -16,7 +16,7 @@ export const bp = (place: string, country = 'España'): Birthplace => ({
 });
 
 const dmy = (iso: string) => iso.split('-').reverse().join('/');
-const euros = (n: number) => `${n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+export const euros = (n: number) => `${n.toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: 'always' } as unknown as Intl.NumberFormatOptions)} €`;
 
 export interface IdSpec {
   id: string;
@@ -45,7 +45,7 @@ export function idCard(o: IdSpec): DocDef {
       ['Nacimiento', dmy(o.born)], ['Lugar de nacimiento', o.birthplace.place.toUpperCase() + (o.birthplace.foreign ? ` (${o.birthplace.country.toUpperCase()})` : '')],
       [dni ? 'DNI' : 'NIE', o.number], ['Validez', o.validUntil >= '2090' ? 'PERMANENTE' : dmy(o.validUntil)], ['Domicilio', o.address],
     ],
-    facts: o.copy ? undefined : { identity: true, nationality: o.nationality, dni: o.number.replace(/\W/g, ''), birthplace: o.birthplace, validUntil: o.validUntil, flaw: o.flaw },
+    facts: o.copy ? undefined : { identity: true, born: o.born, nationality: o.nationality, dni: o.number.replace(/\W/g, ''), birthplace: o.birthplace, validUntil: o.validUntil, flaw: o.flaw },
     photo: o.photo,
     tell: o.photo ? 'foto' : undefined,
   };
@@ -94,7 +94,7 @@ export function payslip(o: PaySpec): DocDef {
   lines.push([/pensi|subsidio/i.test(o.kind ?? '') ? 'Importe mensual' : 'Líquido a percibir', euros(o.amount)]);
   return {
     id: o.id, type: 'nomina', title: `${o.kind ?? 'Nómina'} · ${o.company}`, lines, footer: o.footer,
-    facts: { income: o.amount, dni: o.dni?.replace(/\W/g, ''), flaw: o.tipex ? 'Importe de ingresos corregido con típex.' : o.flaw },
+    facts: { income: o.amount, pension: /pensi|subsidio/i.test(o.kind ?? '') || undefined, dni: o.dni?.replace(/\W/g, ''), flaw: o.tipex ? 'Importe de ingresos corregido con típex.' : o.flaw },
     tell: o.tipex ? 'tipex' : undefined,
   };
 }

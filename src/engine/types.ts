@@ -13,7 +13,13 @@ export type ArticleRule =
   /** Validez documental: hace falta un documento de identidad vigente y ningún papel puede estar alterado. */
   | { kind: 'validity' }
   /** Requisito de ingresos: ingreso mensual estrictamente menor que `below`. */
-  | { kind: 'income'; below: number }
+  | { kind: 'income'; below: number; /** Banda: además, ingresos de al menos `above`. */ above?: number }
+  /** Edad (a la fecha del expediente, según el documento de identidad). */
+  | { kind: 'age'; min?: number; max?: number }
+  /** Hace falta acreditar un menor a cargo (libro de familia). */
+  | { kind: 'minorRequired' }
+  /** Solo rentas del trabajo: pensiones y subsidios no cuentan. */
+  | { kind: 'workersOnly' }
   /** Solo pueden cobrar las nacionalidades listadas (código del documento: ESP, MAR…). */
   | { kind: 'nationality'; allow: string[] }
   /** Solo los nacidos en `countries` (o en el municipio, si `local`), salvo que acrediten `orPadronMonths` de padrón. */
@@ -82,6 +88,10 @@ export interface DocFacts {
   identity?: boolean;
   /** Código de nacionalidad (solo en documentos de identidad). */
   nationality?: string;
+  /** Fecha de nacimiento (AAAA-MM-DD, solo en documentos de identidad). */
+  born?: string;
+  /** Los ingresos son una pensión o un subsidio, no un sueldo. */
+  pension?: boolean;
   /** Fecha de caducidad del documento de identidad (AAAA-MM-DD). */
   validUntil?: string;
   /** Falsificación visible en el papel; el texto es lo que dirá la auditoría. */
@@ -165,6 +175,10 @@ export interface CaseVariant {
   gift?: Gift;
   /** Marcas de la historia según cómo se resuelva (SÍ, NO…). */
   flagOnStamp?: Partial<Record<Verdict, string>>;
+  /** Historia personal que cuenta si se le escucha (cuesta minutos de reloj). */
+  story?: string[];
+  /** Pista visible de que algo le pasa (antes de escucharle). */
+  storyHint?: string;
 }
 
 /** Aspecto del retrato: lo básico más rasgos, ropa y accesorios opcionales. */
@@ -189,6 +203,14 @@ export interface Look {
   hoops?: boolean;
   /** Quemado por el sol (guiri). */
   sunburn?: boolean;
+  /** Rasgos sueltos: pecas, lunar, cicatriz, piercing en la nariz, tatuaje en el cuello. */
+  freckles?: boolean;
+  mole?: boolean;
+  scar?: boolean;
+  nosering?: boolean;
+  tattoo?: boolean;
+  /** Gorro de lana. */
+  beanie?: boolean;
   /** Color del pañuelo (wrap), gorra o prenda interior. */
   accent?: string;
 }

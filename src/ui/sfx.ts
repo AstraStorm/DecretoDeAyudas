@@ -182,6 +182,46 @@ export const sfx = {
       if (i % 3 === 0) tone(160 + Math.random() * 80, 0.1, { type: 'square', gain: 0.05, to: 90, delay: i * 0.33 });
     }
   },
+  /** Rejas de hierro que caen de golpe. */
+  clang(): void {
+    noise(0.35, { filter: 'bandpass', freq: 1400, to: 600, q: 2, gain: 0.45 });
+    [220, 331, 467, 612].forEach((f, i) => tone(f, 0.9, { type: 'triangle', gain: 0.06, delay: i * 0.01 }));
+    noise(0.12, { filter: 'lowpass', freq: 300, gain: 0.6, delay: 0.02 });
+  },
+  /** Sirena de la Policía a lo lejos. */
+  siren(): void {
+    for (let i = 0; i < 4; i++) tone(700, 0.35, { type: 'sawtooth', gain: 0.03, to: 980, delay: i * 0.7 }), tone(980, 0.35, { type: 'sawtooth', gain: 0.03, to: 700, delay: i * 0.7 + 0.35 });
+  },
+  /** Móvil sonando (politono). */
+  ring(): void {
+    for (let i = 0; i < 6; i++) tone([1318, 1568, 1760, 1568][i % 4], 0.1, { type: 'square', gain: 0.035, delay: i * 0.13 });
+  },
+  /** Teléfono fijo de la mesa. */
+  phone(): void {
+    for (let k = 0; k < 2; k++) for (let i = 0; i < 10; i++) tone(i % 2 ? 440 : 480, 0.04, { type: 'square', gain: 0.04, delay: k * 0.9 + i * 0.045 });
+  },
+  /** Aleteo de paloma. */
+  flap(): void {
+    for (let i = 0; i < 8; i++) noise(0.05, { filter: 'bandpass', freq: 900 + Math.random() * 400, gain: 0.25, delay: i * 0.09 });
+  },
+  /** Gota que cae. */
+  drip(): void {
+    tone(1200, 0.08, { type: 'sine', gain: 0.08, to: 2400 });
+  },
+  /** Flash de cámara. */
+  flash(): void {
+    tone(3000, 0.05, { type: 'sine', gain: 0.03, to: 6000 });
+    noise(0.05, { filter: 'highpass', freq: 4000, gain: 0.15, delay: 0.05 });
+  },
+  /** Sollozo (muy bajito). */
+  sob(): void {
+    for (let i = 0; i < 3; i++) noise(0.18, { filter: 'bandpass', freq: 500 + i * 60, gain: 0.08, delay: i * 0.3, attack: 0.05 });
+  },
+  /** Golpe contra el cristal. */
+  bang(): void {
+    noise(0.12, { filter: 'lowpass', freq: 600, gain: 0.55 });
+    tone(140, 0.15, { type: 'sine', gain: 0.12, to: 70 });
+  },
   /** Cristal que se raja (ladrillo). */
   glass(): void {
     noise(0.5, { filter: 'highpass', freq: 2500, gain: 0.5 });

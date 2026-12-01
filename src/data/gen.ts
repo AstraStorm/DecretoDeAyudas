@@ -5,6 +5,8 @@
 import type { Appointment, Applicant, ArticleRule, CaseVariant, DocDef, Gift, Look, Question } from '../engine/types';
 import { ADDRESSES, APPLICANTS, APPOINTMENTS, CAMPAIGN_DAYS, DAYS, DOCS, EXTRA_PEOPLE } from './cases';
 import { ARTICLES, DECREES, DECREE_ORDER } from './decrees';
+import { applyVariety, econ, restoreVariety } from './variety';
+import { gendered, storyFor } from './stories';
 import { bp, envelope, eviction, familyBook, idCard, license, MUNICIPIO, NAT_CODE, padron, passport, payslip } from './docs';
 
 NAT_CODE['Reino Unido'] = 'GBR';
@@ -435,6 +437,12 @@ function makeLook(r: Rng, o: Origin, sex: 'M' | 'F', age: 0 | 1 | 2, job: Job): 
     outfit: job.outfit,
     accessory: chance(r, 0.18) ? pick(r, sex === 'F' ? (['pearls', 'headphones', 'cap'] as const) : (['cap', 'headphones', 'pin'] as const)) : undefined,
     accent: pick(r, ['#d8a21f', '#7a3b6e', '#2f6b5a', '#b3261e', '#2f5d7a', '#e8e0cc']),
+    freckles: chance(r, 0.15) || undefined,
+    mole: chance(r, 0.18) || undefined,
+    scar: chance(r, 0.07) || undefined,
+    nosering: age < 2 && chance(r, 0.08) || undefined,
+    tattoo: age < 2 && chance(r, 0.1) || undefined,
+    beanie: hairStyle !== 'wrap' && chance(r, 0.08) || undefined,
   };
 }
 
@@ -481,7 +489,14 @@ export function generatePerson(r: Rng, id: string, opt: GenOptions): Appointment
   const rules = decree.articles.map((a) => ARTICLES[a].rule);
   const has = (k: ArticleRule['kind']) => rules.some((x) => x.kind === k);
   const needsPadron = has('padron') || has('bornIn');
-  const income = chance(r, 0.72) ? int(r, Math.floor(job.min / 10), Math.min(89, Math.floor(job.max / 10))) * 10 : int(r, 90, Math.max(91, Math.floor(job.max / 10) + 1)) * 10;
+  // sueldos de la partida: el oficio marca el tramo y el umbral del decreto decide de qué lado cae
+  const incRule = rules.find((x) => x.kind === 'income') as { below: number } | undefined;
+  const T = incRule?.below ?? econ.t[900];
+  const lo = job.min + econ.shift, hi = job.max + econ.shift;
+  const under = chance(r, 0.7);
+  const income = under
+    ? Math.min(T - 5, int(r, Math.floor(Math.min(lo, T - 60) / 10), Math.floor(Math.min(hi, T - 10) / 10)) * 10 + int(r, 0, 9))
+    : int(r, Math.ceil(T / 10), Math.max(Math.ceil(T / 10) + 1, Math.floor(hi / 10) + 2)) * 10 + int(r, 0, 9);
   const months = chance(r, 0.5) ? int(r, 1, 14) : int(r, 15, 240);
   const since = monthsBefore(opt.date, months, int(r, 1, 28));
   const minor = age < 2 && chance(r, 0.3);
@@ -503,8 +518,8 @@ export function generatePerson(r: Rng, id: string, opt: GenOptions): Appointment
   const forgotId = idForm === 'carnet' && chance(r, 0.3);
   if (idForm === 'carnet') { docs.push(license({ ...idSpec, id: `${P}car` })); DOCS[realId.id] = realId; }
   else docs.push(realId);
-  const realIncome = fraud === 'tipex' ? Math.max(income, 950 + int(r, 0, 25) * 10) : income;
-  const shown = fraud === 'tipex' ? int(r, 60, 88) * 10 : income;
+  const realIncome = fraud === 'tipex' ? Math.max(income, T + 50 + int(r, 0, 25) * 10) : income;
+  const shown = fraud === 'tipex' ? T - int(r, 2, 28) * 10 : income;
   docs.push(payslip({
     id: `${P}ing`, kind: job.pension ? 'Certificado de pensión' : 'Nómina', company: job.company, role: job.role || undefined, dni: num, period: lastMonth(opt.date),
     holder: fraud === 'nombre' ? `${pick(r, sex === 'M' ? o.m : o.f)} ${pick(r, o.surnames)}` : name,
@@ -563,6 +578,8 @@ export function generatePerson(r: Rng, id: string, opt: GenOptions): Appointment
   const talk = (t: string) => accentize(r, sk, t);
   for (let i = 0; i < intro.length; i++) if (!arch || i === 0) intro[i] = talk(intro[i]);
   for (const q of qs) q.answer = talk(q.answer);
+  // algunos cargan con algo y, si se les escucha, lo cuentan
+  const life = opt.day >= 2 && !arch && !bigot && chance(r, 0.2) ? storyFor(r, o.key, sex, age) : undefined;
   const applicant: Applicant = { id, name, household, address: addrId, look, voice: sex === 'F' ? 'f' : 'm', generated: true, accent: ACCENT[o.key] };
   APPLICANTS[id] = applicant;
 
@@ -573,7 +590,9 @@ export function generatePerson(r: Rng, id: string, opt: GenOptions): Appointment
       NO: bigot ? 'Claro. A mí no. Seguro que al de detrás sí.' : talk(pick(r, ['Ya. Lo de siempre.', 'Vale. Volveré mañana. Mañana será otro decreto.', 'Ni con papeles ni sin papeles. Ya no sé qué papel me falta.'])),
       PROV: talk('Gracias. Mañana le traigo el certificado, si me lo dan.'),
     },
-    gift: chance(r, 0.22) ? (() => { const k = pick(r, GIFTS); return { kind: k, label: `${GIFT_LABEL[k]} (de ${first})` }; })() : undefined,
+    story: life?.lines.map((t) => talk(gendered(t, sex))),
+    storyHint: life ? gendered(life.hint, sex) : undefined,
+    gift: chance(r, life ? 0.5 : 0.22) ? (() => { const k = pick(r, GIFTS); return { kind: k, label: `${GIFT_LABEL[k]} (de ${first})` }; })() : undefined,
   };
   return { id, day: opt.day, applicant: id, variants: [variant] };
 }
@@ -598,6 +617,12 @@ function ruleTemplates(r: Rng): RuleTemplate[] {
     { title: `Cupo de ${outcast}`, rule: { kind: 'padron', min: 6, minForeign: 12, byCountry: { [outcast]: 36 } }, text: `Seis meses de padrón; **doce si nació fuera**. Los nacidos en **${outcast}** necesitan **treinta y seis meses** «por motivos estadísticos».`, headline: `«MOTIVOS ESTADÍSTICOS»: TRES AÑOS DE PADRÓN PARA LOS NACIDOS EN ${outcast.toUpperCase()}`, sub: 'El concejal no sabe explicar qué estadística. «Una que vi», precisa.' },
     { title: 'Arraigo de sangre (reformado)', rule: { kind: 'bornIn', local: true, orPadronMonths: 120 }, text: 'Solo cobran los **nacidos en Valdemora** o con **diez años de padrón**.', headline: 'EL ARRAIGO DE SANGRE VUELVE «REFORMADO»', sub: 'La reforma consiste en cambiar la fecha del decreto. El Constitucional tardará un mes en enterarse.' },
     { title: 'Nacidos en España', rule: { kind: 'bornIn', countries: ['España'], orPadronMonths: 60 }, text: 'Solo cobran los **nacidos en España** o quienes acrediten **cinco años (60 meses) de padrón**. Tener DNI **no basta**.', headline: '«ESPAÑOL ES QUIEN NACE AQUÍ»: EL DNI YA NO BASTA', sub: 'Los nacionalizados descubren que eran españoles «a prueba». Un notario dimite en directo.' },
+    { title: 'Plan Juventud', rule: { kind: 'age', max: 35 }, text: 'Solo cobran las personas de **35 años o menos**. «Los jóvenes son el futuro», dice el decreto. Los demás, por lo visto, el pasado.', headline: 'PLAN JUVENTUD: LA AYUDA, SOLO HASTA LOS 35', sub: 'El concejal de Juventud, de 61 años, presenta la medida en TikTok. Se le ve el dedo durante todo el vídeo.' },
+    { title: 'Nuestros Mayores', rule: { kind: 'age', min: 60 }, text: 'Solo cobran las personas de **60 años o más**. «Ellos levantaron este país», según el preámbulo. Los que lo levantan ahora, que esperen.', headline: '«NUESTROS MAYORES PRIMERO»: LA AYUDA, DE 60 PARA ARRIBA', sub: 'A tres meses de las elecciones, el alcalde descubre que los jubilados votan. Y madrugan.' },
+    { title: 'Plan Natalidad', rule: { kind: 'minorRequired' }, text: 'La ayuda es solo para quien **acredite un menor a su cargo** con el libro de familia. «España necesita niños», dice el concejal, que vive con tres perros.', headline: 'PLAN NATALIDAD: SIN NIÑOS, NO HAY AYUDA', sub: 'Las parejas jóvenes calculan cuánto cuesta un hijo para cobrar 200 €. Sale a deber.' },
+    { title: 'Cultura del Esfuerzo', rule: { kind: 'workersOnly' }, text: 'Solo cuentan los **ingresos por trabajo**. Pensiones y subsidios **no dan derecho**: «quien cobra sin trabajar, que no cobre dos veces».', headline: 'CULTURA DEL ESFUERZO: PENSIONISTAS Y PARADOS, FUERA', sub: 'La medida la firma un concejal que no ha cotizado nunca: «Lo mío es vocación».' },
+    { title: 'Hispanidad', rule: { kind: 'nationality', allow: ['ESP', 'ECU', 'COL', 'VEN', 'PER', 'BOL'] }, text: 'Pueden cobrar las nacionalidades **española, ecuatoriana, colombiana, venezolana, peruana y boliviana**. «Hermanos de lengua», según el preámbulo. Los demás, primos lejanos.', headline: 'DECRETO HISPANIDAD: LA AYUDA, SOLO «PARA LOS QUE HABLAN COMO NOSOTROS»', sub: 'El concejal de Cultura confunde Bolivia con Bélgica en la rueda de prensa. Bélgica no entra.' },
+    { title: 'Padrón exprés', rule: { kind: 'padron', min: 1, minForeign: 1 }, text: 'Basta con **un mes** de padrón, se haya nacido donde se haya nacido. Un juez ha tumbado todo lo demás y el Ayuntamiento, por una vez, ha obedecido.', headline: 'UN JUEZ TUMBA LOS PLAZOS: UN MES DE PADRÓN PARA TODOS', sub: 'El alcalde acata la sentencia «con respeto y con asco», según un micrófono que se quedó abierto.' },
     { title: 'Integración acelerada', rule: { kind: 'padron', min: 3, minForeign: 24 }, text: 'Tres meses de padrón para los nacidos en España; **veinticuatro** para los nacidos fuera. «Acelerada» se refiere a los nacidos en España.', headline: 'INTEGRACIÓN ACELERADA (PARA LOS YA INTEGRADOS)', sub: 'El Gobierno local rebaja el padrón «a los de casa» y lo dobla a los demás. Lo llama «equilibrio».' },
   ];
 }
@@ -617,7 +642,7 @@ function generateEndlessDay(seed: number, n: number): void {
   const date = dateOfDay(n);
   const templates = ruleTemplates(r);
   const main = pick(r, templates);
-  const below = pick(r, [800, 850, 900, 950]);
+  const below = pick(r, [800, 850, 900, 950]) + econ.shift;
   const did = `D${String(n).padStart(2, '0')}`;
   const mk = (suffix: string, num: string, title: string, text: string, rule: ArticleRule) => {
     const id = `g${n}-${suffix}`;
@@ -626,12 +651,21 @@ function generateEndlessDay(seed: number, n: number): void {
   };
   const arts: string[] = ['art-validez'];
   const changed: string[] = [];
-  const inc = below === 900 ? 'art-ingresos' : mk('ing', '2', `Umbral de ingresos (${below} €)`, `Ayuda de **200 €** si los ingresos mensuales son **inferiores a ${below} €**.`, { kind: 'income', below });
+  const band = chance(r, 0.15) ? below - pick(r, [250, 300, 350]) : undefined;
+  const inc = below === econ.t[900] && band === undefined ? 'art-ingresos' : band !== undefined ? mk('ing', '2', `Clase media trabajadora (${band}–${below} €)`, `Ayuda de **200 €** solo si los ingresos están **entre ${band} € y ${below} €** (sin llegar a ${below}). «Los de abajo ya tienen otras ayudas», dice el preámbulo. No dice cuáles.`, { kind: 'income', below, above: band }) : mk('ing', '2', `Umbral de ingresos (${below} €)`, `Ayuda de **200 €** si los ingresos mensuales son **inferiores a ${below} €**.`, { kind: 'income', below });
   arts.push(inc);
   if (inc !== 'art-ingresos') changed.push(inc);
   const mainId = mk('main', '3', main.title, main.text, main.rule);
   arts.push(mainId);
   changed.push(mainId);
+  // a partir de unos días, a veces llega un segundo requisito de propina
+  const extraPool = templates.filter((t) => ['age', 'minorRequired', 'workersOnly'].includes(t.rule.kind) && t.rule.kind !== main.rule.kind);
+  if (n > CAMPAIGN_DAYS + 3 && chance(r, 0.35) && extraPool.length) {
+    const ex = pick(r, extraPool);
+    const exId = mk('extra', '4', ex.title, ex.text, ex.rule);
+    arts.push(exId);
+    changed.push(exId);
+  }
   const padronRule = main.rule.kind === 'padron';
   if (padronRule) { arts.push('art-menor'); if (chance(r, 0.6)) arts.push('art-urgencia'); }
   let registry: Record<string, string[]> | undefined;
@@ -698,6 +732,7 @@ export function ensureWorld(seed: number, upTo: number, extra: Record<number, nu
 
 function ensureDays(seed: number, upTo: number): void {
   if (builtSeed !== null && builtSeed !== seed) resetGenerated();
+  if (builtSeed !== seed) applyVariety(seed);
   builtSeed = seed;
   for (let n = 1; n <= upTo; n++) {
     if (built.has(n)) continue;
@@ -767,5 +802,6 @@ export function resetGenerated(): void {
   for (const k of Object.keys(APPLICANTS)) if (APPLICANTS[k].generated) delete APPLICANTS[k];
   built = new Set();
   builtSeed = null;
+  restoreVariety();
   grown.clear();
 }

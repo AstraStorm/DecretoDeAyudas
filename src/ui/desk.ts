@@ -3,7 +3,7 @@
 import { APPLICANTS, DAYS, DOCS } from '../data/cases';
 import { ARTICLES, DECREES, DECREE_ORDER } from '../data/decrees';
 import {
-  appointmentById, ask, bribeOf, dayNumber, eventsToday, hasEvent, setReason, bulletinId, bulletinToday, callNext, canCallNext, clockLabel, currentAssessment, detain, drawer, giveBack, giveItem, ownedBefore, resolutionId, returnables, tasksToday, dayAppointments, evaluationContext, finesOfDay, isEndless, setBribe, setMissingDoc, setVerdict, tick, timeUp,
+  appointmentById, ask, bribeOf, dayNumber, eventsToday, hasEvent, setReason, bulletinId, bulletinToday, callNext, canCallNext, clockLabel, currentAssessment, detain, drawer, giveBack, giveItem, listen, ownedBefore, resolutionId, returnables, tasksToday, dayAppointments, evaluationContext, finesOfDay, isEndless, setBribe, setMissingDoc, setVerdict, tick, timeUp,
   signatureFree, stamp, stampProblems, toggleArticle, variantOf, save, type GameState,
 } from '../engine/state';
 import { artLabel } from '../engine/rules';
@@ -14,6 +14,8 @@ import type { Task } from '../engine/tasks';
 import { voices } from './voice';
 import { music } from './music';
 import { chatterLine, FIGHTS } from '../data/chatter';
+import { pickMicro, type Micro } from '../data/happenings';
+import type { Applicant } from '../engine/types';
 import { inkBurst, shake, typewrite } from './juice';
 import { reducedMotion, sfx, voicePitch } from './sfx';
 import { Tutorial, tutorialDone } from './tutorial';
@@ -64,6 +66,14 @@ function itemSVG(t: Task): string {
     : '<rect x="10" y="22" width="40" height="24" rx="4" fill="#f4f4f0" stroke="#999" stroke-width="2"/><path d="M50 34 Q60 34 62 48" stroke="#333" stroke-width="3" fill="none"/>';
   return `<svg viewBox="0 0 70 62" class="item__svg" aria-hidden="true">${body}</svg>`;
 }
+
+/** Agentes de la Policía Local (para la detención en la ventanilla). */
+const COP_LOOK: Look = { skin: '#e3b796', hair: '#2a1d14', shirt: '#1d2a44', hairStyle: 'short', accessory: 'cap', accent: '#18233f', outfit: 'collar', brows: 'flat', face: 'square', beard: 'stubble' };
+const COPS: Applicant[] = [
+  { id: 'cop-1', name: 'Agente', household: '', address: '', look: COP_LOOK, voice: 'm' },
+  { id: 'cop-2', name: 'Agente', household: '', address: '', look: { ...COP_LOOK, skin: '#c99a73', hair: '#111', hairStyle: 'bun', beard: undefined, face: 'oval', earrings: true }, voice: 'f' },
+];
+const COP_FIG: Look = { skin: '#e3b796', hair: '#111', shirt: '#1d2a44', hairStyle: 'short', accessory: 'cap', accent: '#18233f' };
 
 /** Preguntas de interrogatorio: piden explicaciones por un papel raro. */
 const INTERROGATE = new Set(['papel', 'tipex']);
@@ -146,6 +156,12 @@ export class DeskView {
   /** Papeles que ya se han abierto alguna vez (los demás llevan «ABRIR»). */
   private read = new Set<string>();
   private chatterTimer = 0;
+  /** Detención: 'drop' mientras caen las rejas y entra la Policía; luego la celda vacía. */
+  private jailPhase: '' | 'drop' = '';
+  /** Tras una detención, las rejas suben al entrar la siguiente persona. */
+  private liftJail = false;
+  /** Cosas que hace la persona en la ventanilla (móvil, lloros…). */
+  private microTimer = 0;
 
   constructor(private readonly root: HTMLElement, private readonly s: GameState, private readonly onDayEnd: () => void, private readonly onMenu: () => void) {
     this.bookTab = DAYS[s.day].decree;
@@ -241,7 +257,9 @@ export class DeskView {
             </div>
             <div class="window__glass ${eventsToday(s).some((e) => e.kind === 'manifestacion' && e.done) ? 'cracked' : ''}">
               ${this.backWallHTML()}
-              ${applicant ? `<div class="person ${entering ? 'enter' : ''} ${cur?.stamped ? `mood-${cur.stamped}` : ''}" data-person data-k="photo" data-v="${esc(lookKey(applicant.look))}">${portraitSVG(applicant)}${this.isMafiaContact() ? CLAVEL : ''}</div>` : '<div class="window__empty">— Cerrado al público —<br><small>Pulse «Siguiente»</small></div>'}
+              ${applicant && !(cur?.detained && this.jailPhase !== 'drop') ? `<div class="person ${entering ? 'enter' : ''} ${cur?.stamped ? `mood-${cur.stamped}` : ''} ${cur?.detained ? 'caged' : ''}" data-person data-k="photo" data-v="${esc(lookKey(applicant.look))}">${portraitSVG(applicant)}${this.isMafiaContact() ? CLAVEL : ''}</div>` : cur?.detained ? '' : '<div class="window__empty">— Cerrado al público —<br><small>Pulse «Siguiente»</small></div>'}
+              ${cur?.detained ? this.jailHTML() : ''}
+              ${this.liftJail ? `<div class="jail jail--lift"><div class="jail__bars">${'<i></i>'.repeat(11)}</div></div>` : ''}
               <div class="window__grille" aria-hidden="true"></div>
             </div>
             <div class="window__sill"><span class="window__slot" aria-hidden="true"><i>DOCUMENTOS ↓</i></span>${applicant ? `<span class="window__name">${esc(applicant.name)}</span>` : ''}</div>
@@ -305,6 +323,8 @@ export class DeskView {
 
     this.flipBook = false;
     this.newGift = false;
+    if (this.liftJail) { this.liftJail = false; setTimeout(() => this.root.querySelector('.jail--lift')?.remove(), 1300); }
+    if (entering) this.scheduleMicro();
     this.scheduleDelivery();
     this.landItems();
     this.cursor = this.root.querySelector('.stamp-cursor');
@@ -473,7 +493,7 @@ export class DeskView {
       b.textContent = part;
       b.style.opacity = String(Math.max(0.78, 1 - x * 0.025));
       el.append(b);
-      if (!voices.isOn()) sfx.blip(150 + Math.random() * 120, vol * 0.2);
+      sfx.blip(150 + Math.random() * 120, vol * 0.2);
       setTimeout(() => b.remove(), per + 300);
     }, k * per));
     voices.dialog(parts.map((t, k) => ({ text: t, a: who(k % 2 ? other : f) })), vol);
@@ -559,6 +579,187 @@ export class DeskView {
         say('🧱 ¡Un ladrillo contra el cristal de la ventanilla! No hay heridos. Se pierden 15 minutos recogiendo cristales.');
       }, 3200);
     }
+    this.runMoreEvents(kind, say);
+  }
+
+  /** Pierde minutos de reloj por un suceso. */
+  private lose(minutes: number): void {
+    if (tick(this.s, minutes)) this.closingTime();
+    this.paintClock();
+  }
+
+  /** El resto de sucesos del día: redadas, simulacros, palomas, goteras, la tele… */
+  private runMoreEvents(kind: string, say: (t: string) => void): void {
+    const q = this.root.querySelector<HTMLElement>('.queue');
+    const figs = () => [...this.root.querySelectorAll<HTMLElement>('.qfig:not(.qfig--in):not(.qguard):not(.qcop):not([title])')];
+    const banner = (text: string, cls = '') => {
+      const b = document.createElement('div');
+      b.className = `event-banner ${cls}`;
+      b.textContent = text;
+      document.body.append(b);
+      setTimeout(() => b.remove(), 3800);
+    };
+    switch (kind) {
+      case 'redada': {
+        // la Policía entra en el pasillo y se lleva a alguien de la cola, con jaula y todo
+        const victims = figs();
+        if (!q || !victims.length) return;
+        const v = victims[Math.min(victims.length - 1, 2 + Math.floor(Math.random() * 4))];
+        sfx.siren();
+        banner('🚨 REDADA DE LA POLICÍA LOCAL EN EL PASILLO', 'event-banner--police');
+        const cops = document.createElement('div');
+        cops.className = 'qraid';
+        cops.style.setProperty('--tx', `${v.offsetLeft - 40}px`);
+        cops.innerHTML = [1, 2].map((k) => `<div class="qfig qcop qcop--run">${queueFigureSVG(COP_FIG, `r${k}`)}</div>`).join('') + '<b class="qchase__shout">¡DOCUMENTACIÓN!</b>';
+        q.append(cops);
+        setTimeout(() => {
+          if (!v.isConnected) return;
+          sfx.clang();
+          v.insertAdjacentHTML('beforeend', `<div class="qcage qcage--drop">${'<i></i>'.repeat(5)}</div>`);
+          this.bubble(v, pick(['¡Que tengo los papeles en casa! — Eso dicen todos.', '¡Pero si solo venía a por la ayuda!', '¿Otra vez? ¡Si ya me pararon el martes!', '¡Esto es por mi cara! — Es por la orden, caballero.']), 2600);
+        }, 2000);
+        setTimeout(() => { v.classList.add('escorted'); cops.classList.add('leaving'); sfx.steps(6, 0.14); }, 4800);
+        setTimeout(() => { v.remove(); cops.remove(); }, 6600);
+        this.lose(5);
+        say('🚨 Redada en el pasillo: dos agentes piden la documentación a toda la cola y se llevan a una persona enjaulada. Nadie sabe por qué. Todos lo saben. Se pierden 5 minutos.');
+        return;
+      }
+      case 'simulacro': {
+        sfx.alarm(); setTimeout(() => sfx.alarm(), 400); setTimeout(() => sfx.alarm(), 800); setTimeout(() => sfx.alarm(), 1200);
+        document.body.classList.add('fire-drill');
+        banner('🔥 SIMULACRO DE INCENDIO · DESALOJEN EL EDIFICIO', 'event-banner--fire');
+        figs().forEach((f, i) => setTimeout(() => f.classList.add('evacuate'), i * 90));
+        setTimeout(() => { document.body.classList.remove('fire-drill'); if (!this.holding) this.render(); }, 7000);
+        this.lose(15);
+        say('🔥 Simulacro de incendio. Todo el mundo a la calle, en fila, durante un cuarto de hora. Al volver, la cola se ha reordenado sola y hay dos peleas por el sitio.');
+        return;
+      }
+      case 'paloma': {
+        // entra una paloma por la ventana, cruza la oficina y desordena los papeles
+        sfx.flap();
+        const bird = document.createElement('div');
+        bird.className = 'pigeon';
+        bird.textContent = '🕊️';
+        document.body.append(bird);
+        setTimeout(() => { sfx.flap(); this.scatterPapers(); }, 1700);
+        setTimeout(() => bird.remove(), 4200);
+        say('🕊️ Una paloma entra por la ventana del pasillo, aterriza en su mesa y le revuelve los papeles. Se va sin pedir cita.');
+        return;
+      }
+      case 'gotera': {
+        const desk = this.root.querySelector<HTMLElement>('.desk');
+        if (!desk) return;
+        const leak = document.createElement('div');
+        leak.className = 'leak';
+        leak.innerHTML = '<i></i><i></i><i></i><span class="leak__bucket">🪣</span>';
+        leak.style.left = `${30 + Math.random() * 40}%`;
+        desk.append(leak);
+        const t = window.setInterval(() => { if (!leak.isConnected) return clearInterval(t); sfx.drip(); }, 1400);
+        setTimeout(() => { clearInterval(t); leak.remove(); }, 40000);
+        say('💧 Gotera en el techo, justo encima de la mesa. Mantenimiento trae un cubo y una promesa. El cubo es lo que funciona.');
+        return;
+      }
+      case 'tele': {
+        sfx.flash();
+        banner('📺 «VALDEMORA, LA CIUDAD DE LOS DECRETOS» · EN DIRECTO', 'event-banner--tv');
+        if (q) {
+          const crew = document.createElement('div');
+          crew.className = 'qtv';
+          crew.innerHTML = `<div class="qfig qtv__cam">${queueFigureSVG({ skin: '#f0c7a6', hair: '#6a4a2a', shirt: '#333', hairStyle: 'short', accessory: 'headphones' }, 'cam')}<i class="qtv__camera">🎥</i></div><div class="qfig qtv__rep">${queueFigureSVG({ skin: '#e3b796', hair: '#c9a227', shirt: '#b3261e', hairStyle: 'long', outfit: 'tie', accent: '#222' }, 'rep')}<i class="qtv__mic">🎤</i></div>`;
+          q.append(crew);
+          setTimeout(() => crew.querySelector<HTMLElement>('.qtv__rep') && this.bubble(crew.querySelector<HTMLElement>('.qtv__rep')!, pick(['Estamos en la cola más larga de la provincia. Algunos llevan aquí desde el decreto anterior.', '¿Qué le parece el decreto de hoy? — ¿Cuál? — El de hoy. — Ah, yo vengo por el de ayer.', 'Aquí, en directo, la ventanilla 4. Detrás de ese cristal, un funcionario decide quién come.']), 4200), 900);
+          for (let i = 0; i < 5; i++) setTimeout(() => { sfx.flash(); document.body.classList.add('camflash'); setTimeout(() => document.body.classList.remove('camflash'), 120); }, 1500 + i * 1700);
+          setTimeout(() => crew.remove(), 12000);
+        }
+        say('📺 Un equipo de televisión graba la cola para el telediario de la noche. Su mesa sale de fondo. Su madre le reconocerá por la taza.');
+        return;
+      }
+      case 'tarta': {
+        figs().slice(0, 4).forEach((f, i) => setTimeout(() => this.bubble(f, pick(['¡Cumpleaaaaños feliz!', '¡Que lo cumplas, Maite!', '¡Te deseamos todos…!', '¿De quién es el cumple? — Ni idea, pero canta.']), 2200), i * 600));
+        const plate = document.createElement('div');
+        plate.className = 'cake';
+        plate.textContent = '🍰';
+        this.root.querySelector('.desk')?.append(plate);
+        setTimeout(() => plate.remove(), 25000);
+        this.lose(5);
+        say('🎂 Es el cumpleaños de Maite, la de la ventanilla 3. Le dejan un trozo de tarta en la mesa y se canta. Se pierden 5 minutos y se gana una sonrisa.');
+        return;
+      }
+      case 'llamada': {
+        sfx.phone();
+        const boss = pick([
+          'Doña Remedios, por el fijo: «Va usted lento. La ventanilla 2 lleva el doble. La ventanilla 2 deniega todo, pero lleva el doble».',
+          'Llaman de Alcaldía: «El alcalde pregunta cuántos SÍ lleva. No, no quiere saberlo; quiere que sean menos».',
+          'Llama su madre al fijo: «¿Has comido? Pues come. Y no le niegues nada a la del pañuelo, que es muy maja».',
+          'Un número oculto: «¿Es la ventanilla 4? Sabemos dónde vive. Le llamamos de su compañía de seguros».',
+          'Llama Inspección: «Esto es una llamada rutinaria. Rutinaria. Repito: rutinaria». Y cuelgan.',
+          'Jefatura: «Recuerde que hoy hay que ahorrar papel. Imprima menos resoluciones. Bueno, imprímalas, pero en pequeño».',
+        ]);
+        this.lose(3);
+        say(`☎️ ${boss}`);
+        return;
+      }
+      case 'sistema': {
+        const pr = this.root.querySelector('.printer');
+        pr?.classList.add('offline');
+        document.body.classList.add('bsod');
+        setTimeout(() => document.body.classList.remove('bsod'), 2600);
+        setTimeout(() => this.root.querySelector('.printer')?.classList.remove('offline'), 25000);
+        sfx.buzz();
+        this.lose(10);
+        say('💻 Se cae el sistema. Pantallazo azul en todas las ventanillas. Informática dice que lo apaguen y lo enciendan. Se pierden 10 minutos.');
+        return;
+      }
+      case 'desmayo': {
+        const v = figs()[Math.floor(Math.random() * Math.min(5, figs().length))];
+        if (!v || !q) return;
+        v.classList.add('fainted');
+        this.bubble(figs().find((f) => f !== v) ?? v, '¡Que se ha desmayado una señora! ¡Un médico! — ¡Yo soy fisio! — ¡Pues vale!', 3000);
+        setTimeout(() => {
+          if (!q.isConnected) return;
+          const medic = document.createElement('div');
+          medic.className = 'qfig qguard qmedic';
+          medic.style.setProperty('--x', '0');
+          medic.innerHTML = queueFigureSVG({ skin: '#c99a73', hair: '#111', shirt: '#e8e0cc', hairStyle: 'short', outfit: 'vest' }, 'medic') + '<b class="qguard__tag qmedic__tag">SAMUR</b>';
+          q.append(medic);
+          requestAnimationFrame(() => { medic.style.left = `${v.offsetLeft - 30}px`; });
+          setTimeout(() => { v.classList.remove('fainted'); v.classList.add('escorted'); medic.classList.add('escorted'); }, 3200);
+          setTimeout(() => { v.remove(); medic.remove(); }, 4800);
+        }, 2200);
+        this.lose(8);
+        say('🚑 Alguien se desmaya en la cola: lleva cuatro horas de pie sin desayunar. Llega el SAMUR. Se pierden 8 minutos; ella, el turno.');
+        return;
+      }
+      case 'okupas': {
+        const list = figs();
+        if (list.length < 3) return;
+        const sneak = document.createElement('div');
+        sneak.className = 'qfig qsneak';
+        sneak.style.setProperty('--x', '1');
+        sneak.innerHTML = queueFigureSVG({ skin: '#f0c7a6', hair: '#6a4a2a', shirt: '#7a3b6e', hairStyle: 'slick', glasses: 'sun' }, 'sneak');
+        list[0].parentElement!.append(sneak);
+        setTimeout(() => this.bubble(sneak, 'Perdón, perdón, que solo es una pregunta. — ¡Eh! ¡A la cola como todos! — ¡Que yo estaba antes! — ¡Estabas en el bar!', 5200), 600);
+        setTimeout(() => { sneak.classList.add('escorted'); sfx.steps(4, 0.12); }, 6200);
+        setTimeout(() => sneak.remove(), 7800);
+        this.lose(4);
+        say('😤 Alguien intenta colarse «solo para una pregunta». La cola entera se le echa encima. Se va al final, insultando en tres idiomas.');
+        return;
+      }
+    }
+  }
+
+  /** La paloma revuelve los papeles abiertos de la mesa. */
+  private scatterPapers(): void {
+    const cur = this.s.current;
+    const surf = this.root.querySelector<HTMLElement>('.surface');
+    if (!cur || !surf) return;
+    for (const [id, p] of Object.entries(cur.open)) {
+      p.x = Math.max(6, Math.round(Math.random() * Math.max(10, surf.clientWidth - 200)));
+      p.y = Math.max(6, Math.round(Math.random() * Math.max(10, surf.clientHeight - 160)));
+      const el = surf.querySelector<HTMLElement>(`.doc[data-doc="${id}"]`);
+      if (el) { el.classList.add('scattered'); el.style.left = `${p.x}px`; el.style.top = `${p.y}px`; el.style.setProperty('--tilt', `${(Math.random() * 30 - 15).toFixed(1)}deg`); setTimeout(() => el.classList.remove('scattered'), 900); }
+    }
+    save(this.s);
   }
 
   /** Las 14:00: se cierra la cola; se termina con quien esté en la ventanilla. */
@@ -716,7 +917,9 @@ export class DeskView {
       const interrogate = INTERROGATE.has(q.id);
       if (interrogate && !found && cur.asked !== q.id) return '<div class="q-locked">🔒 Interrogatorio: antes encuentre una discrepancia con la lupa 🔍</div>';
       return `<button type="button" class="q-btn ${cur.asked === q.id ? 'asked' : ''} ${interrogate ? 'q-btn--interrogate' : ''}" data-act="ask" data-id="${q.id}" ${cur.asked || cur.stamped ? 'disabled' : ''}>${interrogate ? '⚠ Interrogar:' : '¿?'} ${esc(q.ask)}</button>`;
-    }).join('') + `<small class="q-note">${cur.asked ? 'Ya ha hecho su pregunta.' : 'Solo una pregunta por expediente.'}</small>`;
+    }).join('')
+      + (v.story && !cur.listened && !cur.stamped ? '<button type="button" class="q-btn q-btn--listen" data-act="listen" title="No gasta su pregunta, pero el reloj corre">👂 Escucharle (−10 min)</button>' : '')
+      + `<small class="q-note">${cur.asked ? 'Ya ha hecho su pregunta.' : 'Solo una pregunta por expediente.'}</small>`;
   }
 
   // ------------------------------------------------------------ pared del fondo de la garita
@@ -729,9 +932,11 @@ export class DeskView {
     const items = [...decor.map((d) => ({ ...d, isNew: false })), ...s.wall.map((w, i) => ({ kind: w.kind as string, label: w.label, isNew: this.newGift && i === s.wall.length - 1 }))];
     if (!items.length) return '';
     return `<div class="backwall" aria-label="Pared del fondo">${items.map((it, i) => {
-      const [l, t] = WALL_SPOTS[i % WALL_SPOTS.length];
+      const [l0, t0] = WALL_SPOTS[i % WALL_SPOTS.length];
       const lap = Math.floor(i / WALL_SPOTS.length) * 4;
-      return `<figure class="gift ${it.isNew ? 'gift--new' : ''} ${it.kind === 'bandera' ? 'gift--flag' : ''}" style="left:${l + lap}%;top:${t + lap}%;--r:${(((i * 37) % 11) - 5) * 1.4}deg" title="${esc(it.label)}"><i class="gift__pin"></i>${giftSVG(it.kind)}</figure>`;
+      const at = s.wallPos?.[it.label];
+      const [l, t] = at ? [at.x, at.y] : [l0 + lap, t0 + lap];
+      return `<figure class="gift ${it.isNew ? 'gift--new' : ''} ${it.kind === 'bandera' ? 'gift--flag' : ''}" data-gift="${esc(it.label)}" style="left:${l}%;top:${t}%;--r:${(((i * 37) % 11) - 5) * 1.4}deg" title="${esc(it.label)} · arrástrelo para colocarlo donde quiera"><i class="gift__pin"></i>${giftSVG(it.kind)}</figure>`;
     }).join('')}</div>`;
   }
 
@@ -1002,11 +1207,24 @@ export class DeskView {
         if (!g) return;
         sfx.alarm();
         setTimeout(() => sfx.alarm(), 300);
+        sfx.siren();
+        setTimeout(() => sfx.clang(), 380);
         sfx.steps(6, 0.12);
-        const person = this.root.querySelector<HTMLElement>('[data-person]');
-        person?.classList.add('arrested');
         this.inspecting = false;
-        setTimeout(() => this.render(), 1300);
+        this.jailPhase = 'drop';
+        clearTimeout(this.microTimer);
+        this.render();
+        const appt = s.current!.appointment;
+        const look = APPLICANTS[appointmentById(appt).applicant].look;
+        // los agentes le esposan y se lo llevan por el pasillo
+        setTimeout(() => {
+          if (s.current?.appointment !== appt) return;
+          this.root.querySelector('[data-person]')?.classList.add('taken');
+          this.root.querySelectorAll('.cop').forEach((c) => c.classList.add('taken'));
+          sfx.steps(6, 0.14);
+          this.walkArrested(look);
+        }, 2700);
+        setTimeout(() => { this.jailPhase = ''; if (s.current?.appointment === appt && !this.holding) this.render(); }, 3700);
         return;
       }
       case 'give-item': {
@@ -1020,6 +1238,18 @@ export class DeskView {
       case 'return-all': {
         const ids = returnables(s);
         ids.forEach((d, i) => setTimeout(() => this.handBack(d), i * 160));
+        return;
+      }
+      case 'listen': {
+        this.hushPerson();
+        if (!listen(s)) return;
+        if (tick(s, 10)) this.closingTime();
+        sfx.click();
+        this.render();
+        const p = this.root.querySelector<HTMLElement>('[data-person]');
+        p?.classList.add('crying');
+        setTimeout(() => sfx.sob(), 2500);
+        setTimeout(() => p?.classList.remove('crying'), 5 * LINE_STAGGER * 1000 + 9000);
         return;
       }
       // al preguntar, deja lo que estaba contando y contesta a eso
@@ -1210,6 +1440,39 @@ export class DeskView {
     el.addEventListener('pointerup', up);
   }
 
+  /** Recolocar lo que cuelga en la ventanilla (regalos, bandera, póster…). Se guarda dónde lo deja. */
+  private dragGift(e: PointerEvent, el: HTMLElement): void {
+    const wall = el.closest<HTMLElement>('.backwall');
+    if (!wall) return;
+    e.preventDefault();
+    const r = wall.getBoundingClientRect();
+    const label = el.dataset.gift!;
+    const sx = e.clientX, sy = e.clientY;
+    const ox = parseFloat(el.style.left) || 0, oy = parseFloat(el.style.top) || 0;
+    let x = ox, y = oy, moved = false;
+    el.setPointerCapture(e.pointerId);
+    el.classList.add('gift--drag');
+    sfx.lift();
+    const move = (ev: PointerEvent) => {
+      moved = moved || Math.hypot(ev.clientX - sx, ev.clientY - sy) > 3;
+      x = Math.max(-2, Math.min(90, ox + ((ev.clientX - sx) / r.width) * 100));
+      y = Math.max(-2, Math.min(86, oy + ((ev.clientY - sy) / r.height) * 100));
+      el.style.left = `${x}%`;
+      el.style.top = `${y}%`;
+    };
+    const up = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.classList.remove('gift--drag');
+      if (!moved) return;
+      (this.s.wallPos ??= {})[label] = { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+      sfx.pin();
+      save(this.s);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+  }
+
   /** Corta lo que esté diciendo la persona: voz, máquina de escribir y boca. */
   private hushPerson(): void {
     voices.stop();
@@ -1303,11 +1566,15 @@ export class DeskView {
     this.hushPerson();
     // quien se va: su cara y cómo le ha ido (para verle marcharse por el pasillo)
     const prev = this.s.current?.stamped && !this.s.current.detained ? { look: APPLICANTS[appointmentById(this.s.current.appointment).applicant].look, verdict: this.s.current.stamped } : null;
+    const fled = !!prev && !!bulletinToday(this.s)?.faces.some((f) => f.appt === this.s.current!.appointment);
+    if (this.s.current?.detained) this.liftJail = true;
+    this.jailPhase = '';
+    clearTimeout(this.microTimer);
     const go = () => {
       this.leaving = false;
       if (!callNext(this.s)) return this.onDayEnd();
       this.render();
-      if (prev && !reducedMotion()) this.walkAway(prev.look, prev.verdict);
+      if (prev && !reducedMotion()) { if (fled) this.policeChase(prev.look); else this.walkAway(prev.look, prev.verdict); }
       this.tutorial?.signal('called');
     };
     this.shout();
@@ -1322,6 +1589,102 @@ export class DeskView {
     person.classList.remove('enter', 'react');
     person.classList.add('leave');
     setTimeout(go, 950);
+  }
+
+  /** Rejas de la ventanilla: caen al detener a alguien y entran dos agentes. */
+  private jailHTML(): string {
+    const drop = this.jailPhase === 'drop';
+    const cops = drop ? COPS.map((c, i) => `<div class="cop cop--${i ? 'r' : 'l'}">${portraitSVG(c)}<b class="cop__tag">POLICÍA LOCAL</b></div>`).join('') : '';
+    return `<div class="jail ${drop ? 'jail--drop' : ''}">${cops}<div class="jail__bars">${'<i></i>'.repeat(11)}</div><div class="jail__rail"></div><div class="jail__sign">🚨 DETENIDO · A DISPOSICIÓN POLICIAL</div>${drop ? '<div class="jail__cuffs">⛓️</div>' : ''}</div>`;
+  }
+
+  /** Por el pasillo: la persona detenida, esposada entre dos agentes y con su jaula. */
+  private walkArrested(look: Look): void {
+    const q = this.root.querySelector<HTMLElement>('.queue');
+    if (!q || reducedMotion()) return;
+    const group = document.createElement('div');
+    group.className = 'qarrest';
+    const cop = (k: string) => `<div class="qfig qcop">${queueFigureSVG(COP_FIG, k)}</div>`;
+    group.innerHTML = `${cop('c1')}<div class="qfig qcuffed"><i class="qcuffs">⛓️</i>${queueFigureSVG(look, 'arr')}<div class="qcage">${'<i></i>'.repeat(5)}</div></div>${cop('c2')}<b class="qarrest__tag">🚨 DETENIDO</b>`;
+    q.append(group);
+    group.addEventListener('animationend', (e) => { if (e.target === group) group.remove(); });
+    // la cola mira y comenta
+    const figs = [...q.querySelectorAll<HTMLElement>('.qfig:not(.qcop):not(.qcuffed):not(.qfig--in)')];
+    if (figs.length) setTimeout(() => {
+      const f = figs[Math.floor(Math.random() * Math.min(4, figs.length))];
+      if (f.isConnected) this.bubble(f, pick(['¡Hala! ¡Esposado!', 'Yo sabía que ese tenía cara de algo.', '¿Y por qué se lo llevan? — Por algo será. — Eso dicen siempre.', '¡Grábalo, grábalo!', 'Pobre hombre… o lo que sea.', 'Uno menos en la cola. — Qué bruto eres.']), 2600);
+    }, 900);
+  }
+
+  /** Se le ha escapado un buscado: la Policía le persigue por el pasillo y le cae una jaula encima. */
+  private policeChase(look: Look): void {
+    const q = this.root.querySelector<HTMLElement>('.queue');
+    if (!q) return;
+    sfx.siren();
+    const run = document.createElement('div');
+    run.className = 'qchase';
+    const cop = (k: string) => `<div class="qfig qcop qcop--run">${queueFigureSVG(COP_FIG, k)}</div>`;
+    run.innerHTML = `<div class="qfig qflee">${queueFigureSVG(look, 'flee')}<div class="qcage qcage--drop">${'<i></i>'.repeat(5)}</div></div>${cop('p1')}${cop('p2')}<b class="qchase__shout">¡ALTO, POLICÍA!</b>`;
+    q.append(run);
+    setTimeout(() => sfx.clang(), 2300);
+    setTimeout(() => run.remove(), 6500);
+    const cur = this.s.current;
+    const line = '🚨 Entra la Policía Local a la carrera: el del cartel de busca y captura se le ha escapado a usted, pero no a ellos. Le cae la jaula en mitad del pasillo.';
+    if (cur) {
+      cur.log.push({ who: 'sys', text: line });
+      this.shownLines = cur.log.length;
+      save(this.s);
+      setTimeout(() => { const log = this.root.querySelector('.dialog'); log?.insertAdjacentHTML('beforeend', `<p class="say say--sys say--alert">${esc(line)}</p>`); if (log) log.scrollTop = log.scrollHeight; }, 2400);
+    }
+  }
+
+  /** De vez en cuando la persona hace algo mientras usted mira sus papeles. */
+  private scheduleMicro(): void {
+    clearTimeout(this.microTimer);
+    const cur = this.s.current;
+    if (!cur || cur.stamped || reducedMotion() || Math.random() > 0.6) return;
+    const appt = cur.appointment;
+    this.microTimer = window.setTimeout(() => {
+      const c = this.s.current;
+      if (!c || c.appointment !== appt || c.stamped || this.holding || this.tutorial || document.querySelector('.overlay')) return;
+      this.playMicro(pickMicro(APPLICANTS[appointmentById(appt).applicant], Math.random));
+    }, 8000 + Math.random() * 12000);
+  }
+
+  /** Representa una de esas cosas: animación de la persona, sonido y una línea en el diálogo. */
+  private playMicro(m: Micro): void {
+    const cur = this.s.current;
+    const person = this.root.querySelector<HTMLElement>('[data-person]');
+    if (!cur || !person) return;
+    const applicant = APPLICANTS[appointmentById(cur.appointment).applicant];
+    person.classList.add(`micro-${m.anim}`);
+    if (m.emoji) {
+      const fx = document.createElement('div');
+      fx.className = `micro-fx micro-fx--${m.anim}`;
+      fx.textContent = m.emoji;
+      person.append(fx);
+      setTimeout(() => fx.remove(), m.ms);
+    }
+    if (m.sound === 'ring') sfx.ring();
+    else if (m.sound === 'bang') { sfx.bang(); shake(this.root); }
+    else if (m.sound === 'sob') sfx.sob();
+    else if (m.sound === 'flap') sfx.flap();
+    setTimeout(() => person.classList.remove(`micro-${m.anim}`), m.ms);
+    const lines: { who: 'p' | 'sys'; text: string }[] = [];
+    if (m.sys) lines.push({ who: 'sys', text: m.sys });
+    for (const t of m.say ?? []) lines.push({ who: 'p', text: t });
+    if (m.minutes && tick(this.s, m.minutes)) this.closingTime();
+    this.paintClock();
+    cur.log.push(...lines);
+    this.shownLines = cur.log.length;
+    save(this.s);
+    const log = this.root.querySelector('.dialog');
+    lines.forEach((l, i) => setTimeout(() => {
+      if (!log?.isConnected) return;
+      log.insertAdjacentHTML('beforeend', `<p class="say say--${l.who} ${l.who === 'sys' ? 'say--micro' : ''}">${esc(l.text)}</p>`);
+      log.scrollTop = log.scrollHeight;
+      if (l.who === 'p') { voices.say(l.text, applicant); person.classList.add('talking'); setTimeout(() => person.classList.remove('talking'), 1800); }
+    }, i * 900));
   }
 
   /** El que ya ha terminado sale por la puerta y se aleja por el pasillo, con su resolución en la mano. */
@@ -1397,6 +1760,8 @@ export class DeskView {
     if (this.inspecting && (e.target as HTMLElement).closest('[data-k]')) return;
     const item = (e.target as HTMLElement).closest<HTMLElement>('.doc.item');
     if (item) return this.dragItem(e, item);
+    const gift = (e.target as HTMLElement).closest<HTMLElement>('.backwall .gift');
+    if (gift) return this.dragGift(e, gift);
     const el = (e.target as HTMLElement).closest<HTMLElement>('.doc');
     if (!el || (e.target as HTMLElement).closest('button')) return;
     const id = el.dataset.doc!;

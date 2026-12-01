@@ -66,6 +66,8 @@ export interface Current {
   mustJustify?: boolean;
   /** Motivo elegido para el NO (id de artículo). */
   reason?: string;
+  /** Ya le ha escuchado su historia. */
+  listened?: boolean;
 }
 
 /** Frases de quien exige que le justifiquen la denegación. */
@@ -134,6 +136,10 @@ export interface GameState {
   mafiaRefused?: number;
   /** Dónde ha dejado en la mesa los objetos que le han dado para otros. */
   itemPos?: Record<string, { x: number; y: number }>;
+  /** Dónde ha colocado usted cada cosa colgada en la ventanilla (en %). */
+  wallPos?: Record<string, { x: number; y: number }>;
+  /** Historias escuchadas (cuántas veces se paró a escuchar). */
+  listened?: number;
   /** Carteles de busca y captura de cada día. */
   bulletins?: Bulletin[];
   /** Primer día jugado (6 si se empezó directamente en modo infinito). */
@@ -202,17 +208,33 @@ export function giveItem(s: GameState, taskId: string): boolean {
   return true;
 }
 
-export interface DayEvent { day: DayNum; kind: 'apagon' | 'manifestacion' | 'vigilancia' | 'huelga'; at: number; done?: boolean }
+export type EventKind = 'apagon' | 'manifestacion' | 'vigilancia' | 'huelga' | 'redada' | 'simulacro' | 'paloma' | 'gotera' | 'tele' | 'tarta' | 'llamada' | 'sistema' | 'desmayo' | 'okupas';
+export interface DayEvent { day: DayNum; kind: EventKind; at: number; done?: boolean }
+
+/** Sucesos que pueden pasar cualquier día (además de los fijos de la historia). */
+const RANDOM_EVENTS: EventKind[] = ['redada', 'simulacro', 'paloma', 'gotera', 'tele', 'tarta', 'llamada', 'sistema', 'desmayo', 'okupas', 'apagon', 'manifestacion'];
 
 /** Sucesos fijos de la historia; en el modo infinito, al azar. */
-const STORY_EVENTS: Record<number, DayEvent['kind'][]> = { 4: ['apagon'], 6: ['manifestacion'], 7: ['vigilancia'], 8: ['apagon'], 9: ['huelga', 'manifestacion'] };
+const STORY_EVENTS: Record<number, EventKind[]> = { 4: ['apagon'], 6: ['manifestacion'], 7: ['vigilancia'], 8: ['apagon'], 9: ['huelga', 'manifestacion'] };
 
 export function planEvents(s: GameState): void {
   s.events = (s.events ?? []).filter((e) => e.day !== s.day);
   let h = (s.seed ^ (s.day * 2654435761)) >>> 0;
   const r = () => ((h = (Math.imul(h, 1103515245) + 12345) >>> 0) / 4294967296);
-  const kinds: DayEvent['kind'][] = STORY_EVENTS[s.day] ?? (s.day > 10 && r() < 0.6 ? [(['apagon', 'manifestacion', 'vigilancia', 'huelga'] as const)[Math.floor(r() * 4)]] : []);
-  for (const kind of kinds) s.events.push({ day: s.day, kind, at: kind === 'vigilancia' || kind === 'huelga' ? 0 : 60 + Math.floor(r() * 160) });
+  const kinds: EventKind[] = [...(STORY_EVENTS[s.day] ?? (s.day > 10 && r() < 0.35 ? [(['vigilancia', 'huelga'] as const)[Math.floor(r() * 2)]] : []))];
+  // cada día pasan cosas: del día 2 en adelante, de dos a cuatro sucesos repartidos por la mañana
+  if (s.day >= 2) {
+    const pool = RANDOM_EVENTS.filter((k) => !kinds.includes(k));
+    const n = 2 + Math.floor(r() * 3);
+    for (let i = 0; i < n && pool.length; i++) kinds.push(pool.splice(Math.floor(r() * pool.length), 1)[0]);
+  } else kinds.push('paloma');
+  const timed: EventKind[] = kinds.filter((k) => k !== 'vigilancia' && k !== 'huelga');
+  timed.forEach((kind, i) => {
+    // repartidos: cada uno en su franja, para que no se pisen
+    const slot = 250 / Math.max(1, timed.length);
+    s.events!.push({ day: s.day, kind, at: 25 + Math.floor(slot * i + r() * slot * 0.7) });
+  });
+  for (const kind of kinds) if (!timed.includes(kind)) s.events.push({ day: s.day, kind, at: 0 });
 }
 export const eventsToday = (s: GameState) => (s.events ?? []).filter((e) => e.day === s.day);
 export const hasEvent = (s: GameState, kind: DayEvent['kind']) => eventsToday(s).some((e) => e.kind === kind);
@@ -424,6 +446,7 @@ export function callNext(s: GameState): boolean {
     open: {},
     delivered: [],
   };
+  if (v.storyHint) s.current.log.push({ who: 'sys', text: `👁 ${v.storyHint}` });
   // desde el día 3, alguno exige que se le justifique un NO
   let h = s.seed;
   for (const ch of a.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -450,6 +473,17 @@ export function ask(s: GameState, questionId: string): void {
   if (q.declares) Object.assign(cur.declared, q.declares);
   if (q.flag) setFlag(s, q.flag);
   save(s);
+}
+
+/** Escucha su historia: no gasta la pregunta, pero sí reloj. */
+export function listen(s: GameState): boolean {
+  const cur = s.current, v = variantOf(s);
+  if (!cur || !v?.story || cur.listened) return false;
+  cur.listened = true;
+  s.listened = (s.listened ?? 0) + 1;
+  cur.log.push({ who: 'f', text: '¿Está usted bien? Cuénteme, si quiere.' }, ...v.story.map((text) => ({ who: 'p' as const, text })));
+  save(s);
+  return true;
 }
 
 export function toggleArticle(s: GameState, id: string, on?: boolean): void {

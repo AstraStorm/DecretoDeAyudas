@@ -93,6 +93,11 @@ export function queueFigureSVG(L: Look, seed: string): string {
   const extra = L.accessory === 'phone' ? '<rect x="30" y="16" width="5" height="9" rx="1" fill="#111"/><circle cx="33" cy="18" r="1" fill="#ff3b30" class="pt-rec"/>'
     : L.outfit === 'vest' ? '<path d="M11 28 L18 28 L17 52 L10 52Z M29 28 L22 28 L23 52 L30 52Z" fill="#c9e12a"/>'
       : L.outfit === 'tie' ? '<path d="M19 28 L21 28 L22 42 L20 45 L18 42Z" fill="#8b1e1e"/>' : '';
+  const v = jitter(seed, 13);
+  const prop = L.age === 2 || (v > 0.86) ? `<path d="M35 52 L37 89" stroke="#6a4a2a" stroke-width="2.2" stroke-linecap="round"/><path d="M33 52 Q35 49 37 52" stroke="#6a4a2a" stroke-width="2.2" fill="none"/>`
+    : v > 0.66 ? `<path d="M3 52 L3 64 L11 64 L11 52Z" fill="${jitter(seed, 14) > 0.5 ? '#e8e0cc' : '#b3261e'}" stroke="rgba(0,0,0,0.3)"/><path d="M5 52 Q7 46 9 52" stroke="rgba(0,0,0,0.4)" fill="none"/>`
+    : v > 0.56 ? `<rect x="30" y="46" width="9" height="16" rx="2" fill="#2f5d7a"/><path d="M34 46 L34 40" stroke="#2f5d7a" stroke-width="2"/>`
+    : '';
   return `<svg viewBox="0 0 40 92" class="qfig__svg" aria-hidden="true">
     <ellipse cx="20" cy="90" rx="13" ry="2.5" fill="rgba(0,0,0,0.25)"/>
     <rect x="12" y="54" width="7" height="34" rx="2" fill="${legs}"/><rect x="21" y="54" width="7" height="34" rx="2" fill="${legs}"/>
@@ -101,7 +106,7 @@ export function queueFigureSVG(L: Look, seed: string): string {
     <circle cx="7.5" cy="53" r="2.6" fill="${L.skin}"/><circle cx="32.5" cy="53" r="2.6" fill="${L.skin}"/>
     <rect x="17" y="20" width="6" height="8" fill="${L.skin}"/>
     <ellipse cx="20" cy="13" rx="9" ry="10" fill="${L.skin}"/>
-    ${hair}${extra}
+    ${hair}${extra}${prop}
   </svg>`;
 }
 
@@ -111,8 +116,29 @@ const scrawl = (v: string) => {
   return m ? `${m[1][0]}. ${m[2]}` : v;
 };
 
+/** Papeles con vida: manchas de café, dobleces, esquinas dobladas, grapas y notas a boli. */
+function wear(d: DocDef): string {
+  if (['dni', 'pasaporte', 'carnet', 'busca', 'resolucion', 'multa'].includes(d.type)) return '';
+  const j = (k: number) => jitter(d.id, 60 + k);
+  const out: string[] = [];
+  if (j(0) < 0.3) out.push(`<i class="wear wear--coffee" style="left:${(10 + j(1) * 70).toFixed(0)}%;top:${(15 + j(2) * 60).toFixed(0)}%;--s:${(0.7 + j(3) * 0.6).toFixed(2)}"></i>`);
+  if (j(4) < 0.55) out.push(`<i class="wear wear--fold" style="top:${(30 + j(5) * 40).toFixed(0)}%"></i>`);
+  if (j(6) < 0.35) out.push('<i class="wear wear--ear"></i>');
+  if (j(7) < 0.4) out.push(`<i class="wear wear--staple" style="left:${j(8) > 0.5 ? 8 : 86}%"></i>`);
+  if (j(9) < 0.2) out.push(`<i class="wear wear--note" style="--r:${((j(10) - 0.5) * 16).toFixed(1)}deg">${['¡Urgente!', 'copia', 'ver dorso', 'llamar', '✔', 'ojo', 'pendiente'][Math.floor(j(11) * 7)]}</i>`);
+  if (j(12) < 0.25) out.push('<i class="wear wear--holes"></i>');
+  if (j(13) < 0.18) out.push(`<i class="wear wear--crumple"></i>`);
+  return out.join('');
+}
+
 /** Documento abierto: cada tipo tiene su propio diseño. */
 export function paperHTML(d: DocDef, owner?: Applicant): string {
+  const html = paperBody(d, owner);
+  const w = wear(d);
+  return w ? html.replace(/^(\s*<div [^>]*>)/, `$1${w}`) : html;
+}
+
+function paperBody(d: DocDef, owner?: Applicant): string {
   const rot = (jitter(d.id, 1) - 0.5) * 3;
   const style = `style="--rot:${rot.toFixed(2)}deg"`;
   const isNIE = /^NIE/.test(d.title);
@@ -419,6 +445,16 @@ export function portraitSVG(a: Applicant): string {
   const phone = L.accessory === 'phone'
     ? `<g class="pt-phone"><rect x="148" y="112" width="24" height="42" rx="4" fill="#1d1d1f"/><rect x="151" y="117" width="18" height="30" rx="2" fill="#3a6ea5"/><circle class="pt-rec" cx="164" cy="121" r="2.6" fill="#ff3b30"/><ellipse cx="160" cy="160" rx="12" ry="10" fill="${skin}"/><path d="M152 154 Q150 146 156 146" stroke="${skin}" stroke-width="6" stroke-linecap="round" fill="none"/></g>`
     : '';
+  const marks = (L.freckles ? `<g fill="rgba(120,60,30,0.35)">${[[74, 100], [79, 104], [70, 105], [84, 102], [126, 100], [121, 104], [130, 105], [116, 102], [96, 99], [104, 99]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.3"/>`).join('')}</g>` : '')
+    + (L.mole ? `<circle cx="${jitter(a.id, 50) > 0.5 ? 122 : 80}" cy="${112 + Math.round(jitter(a.id, 51) * 6)}" r="1.9" fill="#3b2418"/>` : '')
+    + (L.scar ? `<path d="M118 66 L126 84 M119 72 L123 70 M121 77 L125 75" stroke="rgba(150,60,60,0.55)" stroke-width="1.8" fill="none"/>` : '')
+    + (L.nosering ? `<circle cx="105" cy="106" r="2.6" fill="none" stroke="#c9c9cf" stroke-width="1.4"/>` : '');
+  const tattoo = L.tattoo ? `<g stroke="#2a3a5a" stroke-width="1.6" fill="none" opacity="0.75"><path d="M110 132 q6 -6 10 0 q-4 6 -10 0"/><path d="M112 140 l6 4 l-2 -7"/></g>` : '';
+  const beanie = L.beanie ? `<path d="M56 70 Q56 22 100 22 Q144 22 144 70Z" fill="${accent}"/><rect x="54" y="60" width="92" height="14" rx="6" fill="${accent}" stroke="rgba(0,0,0,0.2)"/><path d="M62 64 L62 72 M72 63 L72 73 M82 63 L82 73 M92 63 L92 73 M102 63 L102 73 M112 63 L112 73 M122 63 L122 73 M132 63 L132 73" stroke="rgba(0,0,0,0.18)" stroke-width="2"/><circle cx="100" cy="20" r="9" fill="${accent}" stroke="rgba(0,0,0,0.15)"/>` : '';
+  // lágrimas y sudor: solo se ven cuando llora o se pone nervioso
+  const tears = `<g class="pt-tears"><path class="pt-tear" d="M80 99 q-3 8 0 12 q3 -4 0 -12Z" fill="#8fc4ea"/><path class="pt-tear pt-tear--r" d="M120 99 q-3 8 0 12 q3 -4 0 -12Z" fill="#8fc4ea"/><path d="M76 98 Q84 102 90 98 M110 98 Q116 102 124 98" stroke="rgba(200,60,60,0.35)" stroke-width="2.4" fill="none"/></g>`;
+  const sweat = `<g class="pt-sweat"><path d="M138 66 q-4 8 0 11 q4 -3 0 -11Z" fill="#a8d8f5" stroke="#6aa8d0" stroke-width="0.8"/><path d="M62 72 q-3 6 0 8 q3 -2 0 -8Z" fill="#a8d8f5" stroke="#6aa8d0" stroke-width="0.8"/></g>`;
+  const blush = `<g class="pt-angry"><ellipse cx="100" cy="76" rx="34" ry="20" fill="rgba(220,40,30,0.22)"/><path d="M128 58 l6 -6 M134 62 l6 -2 M131 52 l2 -7" stroke="#c0392b" stroke-width="2.4" stroke-linecap="round"/></g>`;
   const cap = L.accessory === 'cap' ? `<path d="M58 68 Q58 28 100 28 Q142 28 142 68Z" fill="${accent}"/><path d="M58 66 Q100 56 162 70 Q122 76 58 72Z" fill="${accent}" stroke="rgba(0,0,0,0.2)"/>` : '';
 
   return `<svg viewBox="0 0 200 200" class="portrait" aria-hidden="true" style="--blink:${blink.toFixed(2)}s;--blink-delay:${delay.toFixed(2)}s">
@@ -428,7 +464,7 @@ export function portraitSVG(a: Applicant): string {
       <path d="M26 200 Q30 160 58 150 L54 200Z M174 200 Q170 160 142 150 L146 200Z" fill="rgba(0,0,0,0.12)"/>
       <rect x="88" y="120" width="24" height="30" fill="${skin}"/>
       <rect x="88" y="120" width="24" height="12" fill="rgba(0,0,0,0.16)"/>
-      ${outfit}${pearls}${pin}${phones}${chain}
+      ${outfit}${pearls}${pin}${phones}${chain}${tattoo}
       <g class="pt-head">
         ${hairBack}
         <path d="M58 92 Q49 91 52 101 Q55 109 61 106 M142 92 Q151 91 148 101 Q145 109 139 106" fill="${skin}"/>
@@ -436,8 +472,8 @@ export function portraitSVG(a: Applicant): string {
         <ellipse cx="100" cy="88" rx="${rx}" ry="${ry}" fill="${skin}"/>
         <path d="M${100 + rx - 6} ${88 - ry * 0.5} Q${100 + rx + 2} 88 ${100 + rx - 8} ${88 + ry * 0.6}" stroke="rgba(0,0,0,0.07)" stroke-width="8" fill="none" stroke-linecap="round"/>
         <circle cx="76" cy="106" r="8" fill="rgba(220,80,80,0.13)"/><circle cx="124" cy="106" r="8" fill="rgba(220,80,80,0.13)"/>
-        ${wrinkles}${bags}${burn}
-        ${hairFront}${cap}
+        ${wrinkles}${bags}${burn}${marks}
+        ${L.beanie ? beanie : `${hairFront}${cap}`}
         <g class="pt-brows" fill="none" stroke="${browC}" stroke-width="3.6" stroke-linecap="round"><path class="pt-brow-l" d="${browPath[0]}"/><path class="pt-brow-r" d="${browPath[1]}"/></g>
         <g class="pt-eyes">
           <ellipse cx="84" cy="91" rx="5.4" ry="5.8" fill="#fff"/><ellipse cx="116" cy="91" rx="5.4" ry="5.8" fill="#fff"/>
@@ -450,7 +486,7 @@ export function portraitSVG(a: Applicant): string {
         <ellipse class="pt-mouth" cx="100" cy="118" rx="9" ry="2.4" fill="#6b2e24"/>
         <path class="pt-smile" d="M89 115 Q100 126 111 115" stroke="#6b2e24" stroke-width="3" fill="none" stroke-linecap="round"/>
         <path class="pt-frown" d="M90 121 Q100 113 110 121" stroke="#6b2e24" stroke-width="3" fill="none" stroke-linecap="round"/>
-        ${glasses}${earrings}
+        ${glasses}${earrings}${tears}${sweat}${blush}
       </g>
       ${phone}
     </g>

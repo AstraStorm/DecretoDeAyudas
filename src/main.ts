@@ -2,6 +2,7 @@ import './style.css';
 import './juice.css';
 import './queue.css';
 import './v2.css';
+import './v3.css';
 import { DAYS } from './data/cases';
 import { clearSave, evaluationContext, finishAudit, finishHome, load, newGame, nextDay, save, solve, startDay, type GameState } from './engine/state';
 import { DECREES } from './data/decrees';

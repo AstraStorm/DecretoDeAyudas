@@ -6,7 +6,11 @@ import { DOCS } from '../data/cases';
 import type { Article, ArticleRule, Birthplace, Declaration, Decree, Evidence, Verdict } from './types';
 
 export interface CaseFacts {
-  income: { status: Evidence; value?: number };
+  income: { status: Evidence; value?: number; pension?: boolean };
+  /** Fecha de nacimiento según la identidad. */
+  born?: string;
+  /** Fecha del expediente (para calcular la edad). */
+  refDate: string;
   padron: { status: Evidence; months?: number; since?: string };
   birthplace?: Birthplace;
   /** Hay documento de identidad entre los papeles. */
@@ -34,13 +38,13 @@ const fmtDate = (iso: string) => iso.split('-').reverse().join('/');
 
 /** Hechos a partir de los documentos que el jugador tiene delante y lo declarado. */
 export function collectFacts(docIds: string[], declared: Declaration, address: string, refDate: string): CaseFacts {
-  const f: CaseFacts = { income: { status: 'missing' }, padron: { status: 'missing' }, identity: false, flaws: [], eviction: false, minor: false, address, municipal: [] };
+  const f: CaseFacts = { income: { status: 'missing' }, padron: { status: 'missing' }, identity: false, flaws: [], eviction: false, minor: false, address, municipal: [], refDate };
   let idNumber: string | undefined;
   const numbers: string[] = [];
   for (const id of docIds) {
     const d = DOCS[id]?.facts;
     if (!d) continue;
-    if (d.income !== undefined) f.income = { status: 'proven', value: d.income };
+    if (d.income !== undefined) f.income = { status: 'proven', value: d.income, pension: d.pension };
     if (d.padronSince) f.padron = { status: 'proven', since: d.padronSince, months: fullMonths(d.padronSince, refDate) };
     if (d.birthplace) f.birthplace = d.birthplace;
     if (d.eviction) f.eviction = true;
@@ -50,6 +54,7 @@ export function collectFacts(docIds: string[], declared: Declaration, address: s
     if (d.identity) {
       f.identity = true;
       if (d.nationality) f.nationality = d.nationality;
+      if (d.born) f.born = d.born;
       if (d.dni) idNumber = d.dni;
       if (d.validUntil && d.validUntil < refDate) f.flaws.push(`Documento de identidad caducado el ${fmtDate(d.validUntil)}.`);
     } else if (d.dni) numbers.push(d.dni);
@@ -106,9 +111,33 @@ export function assess(facts: CaseFacts, decreeId: string, registry: Registry): 
   const inc = find(decree, 'income');
   if (inc && inc.rule.kind === 'income') {
     const r = inc.rule;
-    const status: ReqStatus = facts.income.status !== 'proven' ? 'missing' : facts.income.value! < r.below ? 'met' : 'fail';
-    reqs.push({ articleId: inc.id, status, detail: status === 'missing' ? 'Ingresos sin acreditar' : `Ingresos ${facts.income.value} € (límite: menos de ${r.below} €)` });
+    const v = facts.income.value!;
+    const status: ReqStatus = facts.income.status !== 'proven' ? 'missing' : v < r.below && (r.above === undefined || v >= r.above) ? 'met' : 'fail';
+    reqs.push({ articleId: inc.id, status, detail: status === 'missing' ? 'Ingresos sin acreditar' : `Ingresos ${v} € (límite: ${r.above !== undefined ? `entre ${r.above} y ` : 'menos de '}${r.below} €)` });
     si.push(inc.id);
+  }
+
+  const work = find(decree, 'workersOnly');
+  if (work) {
+    const status: ReqStatus = facts.income.status !== 'proven' ? 'missing' : facts.income.pension ? 'fail' : 'met';
+    reqs.push({ articleId: work.id, status, detail: status === 'missing' ? 'Ingresos sin acreditar' : facts.income.pension ? 'Sus ingresos son una pensión o un subsidio, no un sueldo' : 'Ingresos por trabajo' });
+    si.push(work.id);
+  }
+
+  const age = find(decree, 'age');
+  if (age && age.rule.kind === 'age') {
+    const r = age.rule;
+    const years = facts.born ? Math.floor(fullMonths(facts.born, facts.refDate) / 12) : undefined;
+    const status: ReqStatus = years === undefined ? 'missing' : (r.min === undefined || years >= r.min) && (r.max === undefined || years <= r.max) ? 'met' : 'fail';
+    const range = r.min !== undefined && r.max !== undefined ? `de ${r.min} a ${r.max}` : r.min !== undefined ? `${r.min} o más` : `${r.max} como mucho`;
+    reqs.push({ articleId: age.id, status, detail: years === undefined ? 'Edad sin acreditar' : `Tiene ${years} años (edad exigida: ${range})` });
+    si.push(age.id);
+  }
+
+  const kid = find(decree, 'minorRequired');
+  if (kid) {
+    reqs.push({ articleId: kid.id, status: facts.minor ? 'met' : 'missing', detail: facts.minor ? 'Menor a cargo acreditado' : 'Sin menor a cargo acreditado' });
+    si.push(kid.id);
   }
 
   const nat = find(decree, 'nationality');
